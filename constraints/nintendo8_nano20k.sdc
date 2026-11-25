@@ -12,4 +12,4 @@ set_multicycle_path 1 -hold -start -from [get_clocks {fclk}] -to [get_clocks {mc
 set_false_path -from [get_ports {s1}]
 set_false_path -from [get_ports {s2}]
 set_false_path -from [get_ports {uart_rx}]
-set_false_path -from [get_ports {pad_data}]
+set_false_path -from [get_ports {pad_data[*]}]

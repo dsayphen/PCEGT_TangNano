@@ -47,9 +47,9 @@ module top_tang_nano20k_snes #(
     output wire       hp_bck,
     output wire       hp_ws,
     output wire       hp_din,
-    output wire       pad_clk,
-    output wire       pad_latch,
-    input  wire       pad_data
+    output wire       pad_sel,
+    output wire       pad_clr,
+    input  wire [3:0] pad_data
 );
 
 localparam integer MCLK_HZ = 21_600_000;
@@ -132,11 +132,11 @@ wire [11:0] menu_buttons = pad_buttons |
                            {3'b000, button_select, 8'b0000_0000};
 wire [11:0] game_buttons = osd_active ? 12'd0 : pad_buttons;
 
-snes_gamepad u_pad (
+gt_gamepad #(.CLOCK_HZ(MCLK_HZ)) u_pad (
     .clk      (mclk),
     .resetn   (sys_resetn),
-    .pad_latch(pad_latch),
-    .pad_clk  (pad_clk),
+    .pad_sel  (pad_sel),
+    .pad_clr  (pad_clr),
     .pad_data (pad_data),
     .buttons  (pad_buttons)
 );

@@ -275,8 +275,9 @@ sticky `protocol_fault` and holds the console in reset. Normal game reset
 resets the console separately, not the SDRAM or loader state, and does not
 assert the VRAM-clearing `LOADING` input.
 
-The menu probe maps SNES pad input to Mega Drive order: Y/B/A become A/B/C,
-X/L/R become X/Y/Z, Select becomes Mode, and Start/directions are preserved.
+The board reader supplies GT I/II in the menu's A/B positions. In a game
+these become C/B (standard layout) or B/A (SF2). Select becomes Mode and
+Run becomes Start; directions are preserved.
 The OSD masks game inputs while active. The RTL/firmware core id is 6.
 ROM length
 is inferred from sequential loader addresses (including the loader's final

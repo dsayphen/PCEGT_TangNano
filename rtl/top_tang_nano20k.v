@@ -6,12 +6,12 @@
 //     (rtl/tang/iosys/, SNESTang style) boots its firmware from the on-board
 //     SPI flash, mounts the microSD card with FatFs, shows an on-screen menu
 //     over the DVI output and streams the .PCE file the user selects with the
-//     SNES pad into the SDRAM.  The on-board USB-UART remains available as a
+//     GT controls into the SDRAM. The on-board USB-UART remains available as a
 //     fallback / replacement path (see rtl/tang/rom_loader.v).
 //   * both VDC VRAMs in SDRAM; work RAM, palette and sprite buffers in BSRAM
 //   * genlocked line doubler -> DVI/HDMI on the HDMI connector
 //   * PSG -> I2S -> on-board audio amplifier / headphone jack
-//   * one SNES style pad on the GPIO header, plus the two on-board buttons
+//   * the GT control board on CN800, plus the two on-board buttons
 //
 // Not built: multitap, mouse and MB128. User .cht files are supported.
 //
@@ -87,10 +87,9 @@ module top_tang_nano20k #(
     output wire        hp_ws,
     output wire        hp_din,
 
-    // external SNES style game pad
-    output wire        pad_clk,
-    output wire        pad_latch,
-    input  wire        pad_data
+    output wire        pad_sel,
+    output wire        pad_clr,
+    input  wire [3:0]  pad_data
 );
 
 // UART baud rate.  115200 works with any host; the BL616 bridge on the board
@@ -792,11 +791,11 @@ pce_core #(
 // While the menu is on screen the pad drives the menu only, so a game that is
 // already running does not see the button presses used to navigate it.
 // ===========================================================================
-snes_gamepad u_pad (
+gt_gamepad #(.CLOCK_HZ(CLK_SYS_HZ)) u_pad (
     .clk       (clk_sys),
     .resetn    (sys_resetn),
-    .pad_latch (pad_latch),
-    .pad_clk   (pad_clk),
+    .pad_sel   (pad_sel),
+    .pad_clr   (pad_clr),
     .pad_data  (pad_data),
     .buttons   (pad_btn)
 );
@@ -814,14 +813,14 @@ pce_pad u_joy (
     .down     (game_btn[5]),
     .left     (game_btn[6]),
     .right    (game_btn[7]),
-    .btn_i    (pad_mode_sf2 ? game_btn[11] : game_btn[8]), // SF2 R -> PCE I
-    .btn_ii   (pad_mode_sf2 ? game_btn[8]  : game_btn[0]), // SF2 A -> PCE II
-    .btn_iii  (pad_mode_sf2 ? game_btn[0]  : game_btn[9]), // SF2 B -> PCE III
-    .btn_iv   (pad_mode_sf2 ? game_btn[1]  : game_btn[1]), // SF2 Y -> PCE IV
-    .btn_v    (pad_mode_sf2 ? game_btn[9]  : game_btn[10]), // SF2 X -> PCE V
-    .btn_vi   (pad_mode_sf2 ? game_btn[10] : game_btn[11]), // SF2 L -> PCE VI
-    .sel      (game_btn[2]),                 // SNES Select -> Select
-    .run      (game_btn[3])                  // SNES Start -> Run
+    .btn_i    (game_btn[8]),
+    .btn_ii   (game_btn[0]),
+    .btn_iii  (1'b0),
+    .btn_iv   (1'b0),
+    .btn_v    (1'b0),
+    .btn_vi   (1'b0),
+    .sel      (game_btn[2]),
+    .run      (game_btn[3])
 );
 
 // ===========================================================================

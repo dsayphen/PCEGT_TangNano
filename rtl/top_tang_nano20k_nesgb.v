@@ -38,9 +38,9 @@ module top_tang_nano20k_nesgb (
     output wire        hp_bck,
     output wire        hp_ws,
     output wire        hp_din,
-    output wire        pad_clk,
-    output wire        pad_latch,
-    input  wire        pad_data
+    output wire        pad_sel,
+    output wire        pad_clr,
+    input  wire [3:0]  pad_data
 );
 
 localparam integer MCLK_HZ = 21_600_000;
@@ -125,11 +125,11 @@ wire [11:0] menu_buttons = pad_buttons |
                            {3'b000, button_select, 8'b0000_0000};
 wire [11:0] game_buttons = osd_active ? 12'd0 : pad_buttons;
 
-snes_gamepad u_pad (
+gt_gamepad #(.CLOCK_HZ(MCLK_HZ)) u_pad (
     .clk      (mclk),
     .resetn   (sys_resetn),
-    .pad_latch(pad_latch),
-    .pad_clk  (pad_clk),
+    .pad_sel  (pad_sel),
+    .pad_clr  (pad_clr),
     .pad_data (pad_data),
     .buttons  (pad_buttons)
 );
@@ -374,9 +374,7 @@ always @(posedge mclk) begin
         nes_loader_ready <= 1'b1;
 
     if (joypad_out[0])
-        joypad_bits <= {game_buttons[7:2],
-                        game_buttons[1] | game_buttons[9],
-                        game_buttons[0] | game_buttons[8]};
+        joypad_bits <= {game_buttons[7:2], game_buttons[0], game_buttons[8]};
     if (!joypad_clock[0] && joypad_clock_r[0])
         joypad_bits <= {1'b1, joypad_bits[7:1]};
     joypad_clock_r <= joypad_clock;
@@ -468,8 +466,7 @@ wire [15:0] gb_audio_r;
 // gbc_core order: {Start, Select, B, A, Down, Up, Left, Right}.
 // SNES B/A -> GB A, SNES Y/X -> GB B.
 wire [7:0] gb_key = {game_buttons[3], game_buttons[2],
-                     (game_buttons[1] | game_buttons[9]),
-                     (game_buttons[0] | game_buttons[8]),
+                     game_buttons[0], game_buttons[8],
                      game_buttons[5], game_buttons[4],
                      game_buttons[6], game_buttons[7]};
 

@@ -125,7 +125,7 @@
 #define OSD_ROWS 20
 
 // ---------------------------------------------------------------------------
-// SNES pad bits, as delivered by rtl/tang/snes_gamepad.v
+// Menu input ABI (SNES bit order): the GT reader maps I/II to A/B and Run to Start.
 // ---------------------------------------------------------------------------
 #define JOY_B      0x001
 #define JOY_Y      0x002

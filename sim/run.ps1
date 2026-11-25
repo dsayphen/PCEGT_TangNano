@@ -177,7 +177,7 @@ foreach ($tb in @('tb_nes_gamepad', 'tb_gb_cart_mapper', 'tb_gbc_core', 'tb_gbc_
         continue
     }
     $files = switch ($tb) {
-        'tb_nes_gamepad' { @('rtl/nestang/src/nano20k/config.v', 'sim/tb_nes_gamepad.sv', 'rtl/top_tang_nano20k_nesgb.v', 'rtl/tang/snes_gamepad.v') }
+        'tb_nes_gamepad' { @('rtl/nestang/src/nano20k/config.v', 'sim/tb_nes_gamepad.sv', 'rtl/top_tang_nano20k_nesgb.v', 'rtl/tang/gt_gamepad.v') }
         'tb_gb_cart_mapper' { @('sim/tb_gb_cart_mapper.sv', 'rtl/gb/gb_cart_mapper.sv') }
         'tb_nintendo_video' { @('sim/tb_nintendo_video.sv', 'rtl/nestang/src/nes2hdmi.sv', 'rtl/nestang/src/gbc_color_correct.sv') }
         'tb_gbc_color_correct' { @('sim/tb_gbc_color_correct.sv', 'rtl/nestang/src/gbc_color_correct.sv') }

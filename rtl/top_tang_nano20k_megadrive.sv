@@ -15,8 +15,8 @@ module top_tang_nano20k_megadrive (
     output wire [3:0] O_sdram_dqm,
     output wire tmds_clk_p, tmds_clk_n,
     output wire [2:0] tmds_d_p, tmds_d_n,
-    output wire pa_en, hp_bck, hp_ws, hp_din, pad_clk, pad_latch,
-    input wire pad_data
+    output wire pa_en, hp_bck, hp_ws, hp_din, pad_sel, pad_clr,
+    input wire [3:0] pad_data
 );
     wire mclk, clk_sdram, clk_z80, clk_pixel, clk_serial, locked, video_locked;
     megadrive_pll clocks (.*,.clkin(sys_clk));
@@ -42,9 +42,9 @@ module top_tang_nano20k_megadrive (
     end
     wire [11:0] buttons;
     wire [11:0] joy1 = buttons | {9'b0, button2[2], 2'b0};
-    snes_gamepad #(.TICK_DIV(324)) pad (
-        .clk(mclk), .resetn(resetn), .pad_clk(pad_clk),
-        .pad_latch(pad_latch), .pad_data(pad_data), .buttons(buttons)
+    gt_gamepad #(.CLOCK_HZ(53_740_385)) pad (
+        .clk(mclk), .resetn(resetn), .pad_sel(pad_sel),
+        .pad_clr(pad_clr), .pad_data(pad_data), .buttons(buttons)
     );
     wire reconfig_pin_high, reconfig_pull_low;
     IOBUF reload (.I(1'b0), .OEN(~reconfig_pull_low), .O(reconfig_pin_high), .IO(fpga_reconfig_n));

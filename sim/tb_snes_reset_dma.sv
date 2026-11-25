@@ -26,7 +26,7 @@ wire [3:0] sdqm;
 wire scs, sras, scas, swe, scke;
 
 top_tang_nano20k_snes dut (
-    .sys_clk(1'b0), .s1(1'b0), .s2(1'b0), .uart_rx(1'b1), .pad_data(1'b1), .sd_dat0(1'b1),
+    .sys_clk(1'b0), .s1(1'b0), .s2(1'b0), .uart_rx(1'b1), .pad_data(4'hf), .sd_dat0(1'b1),
     .flash_spi_miso(1'b1),
     .IO_sdram_dq(dq), .O_sdram_addr(sa), .O_sdram_ba(sba), .O_sdram_dqm(sdqm),
     .O_sdram_cs_n(scs), .O_sdram_ras_n(sras), .O_sdram_cas_n(scas),

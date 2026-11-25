@@ -1,30 +1,23 @@
 `timescale 1ns/1ps
 
-// Drives the physical SNES pad pins of the NES+GB top and checks the NES
-// $4016/$4017 serial data seen by the core.
+// Model the CN800 multiplexer at the pins and read the resulting NES port.
 module tb_nes_gamepad;
     reg clk = 0;
-    reg [11:0] buttons = 0;     // 1 = pressed, SNES order B,Y,Sel,Start,U,D,L,R,A,X,L,R
+    reg resetn = 0;
+    reg connected = 0;
+    reg [7:0] buttons = 0;     // Right, Left, Down, Up, Run, Select, II, I
     reg overlay = 0;
     reg [2:0] strobe = 0;
     reg [1:0] read_clock = 0;
-    reg [15:0] pad_shift = 16'hffff;
     integer button_index;
-    reg [7:0] expected;
-
-    wire pad_bit = pad_shift[0];
 
     always #5 clk = ~clk;
 
-    top_tang_nano20k_nesgb dut ();
-
-    // SNES controller model: active-low serial data, loaded on LATCH,
-    // advanced on each rising CLK edge, 1 after the 16th bit.
-    always @(posedge dut.pad_latch)
-        pad_shift <= {4'hf, ~buttons};
-    always @(posedge dut.pad_clk)
-        if (!dut.pad_latch)
-            pad_shift <= {1'b1, pad_shift[15:1]};
+    wire sel, clr;
+    wire [3:0] data = !connected ? 4'hf : clr ? 4'h0 :
+                      sel ? ~{buttons[6:5], buttons[7], buttons[4]} : ~buttons[3:0];
+    top_tang_nano20k_nesgb dut (.pad_sel(sel), .pad_clr(clr), .pad_data(data));
+    defparam dut.u_pad.CLOCK_HZ = 1_000_000;
 
     task check(input condition, input [511:0] message);
         if (condition !== 1'b1) begin
@@ -41,7 +34,7 @@ module tb_nes_gamepad;
                 @(negedge clk);
                 timeout = timeout + 1;
             end
-            check(dut.pad_buttons === value, "SNES pad scan must report the pressed buttons");
+            check(dut.pad_buttons === value, "GT scan must report the pressed buttons");
         end
     endtask
 
@@ -78,41 +71,48 @@ module tb_nes_gamepad;
 
     initial begin
         force dut.mclk = clk;
-        force dut.sys_resetn = 1'b1;
-        force dut.pad_data = pad_bit;
+        force dut.sys_resetn = resetn;
         force dut.osd_active = overlay;
         force dut.joypad_out = strobe;
         force dut.joypad_clock = read_clock;
 
-        wait_pad(12'h000);
+        repeat (3) @(negedge clk);
+        check(clr && sel && dut.pad_buttons === 0, "reset must release all keys");
+        resetn = 1;
+        @(negedge clr);
+        @(negedge sel);
+        @(posedge clr);
+        wait_pad(0);
         latch_buttons;
         read_buttons(8'h00);
 
-        for (button_index = 0; button_index < 12; button_index = button_index + 1) begin
-            buttons = 12'b1 << button_index;
-            expected = 0;
-            if (button_index < 8)
-                expected[button_index] = 1;
-            else if (button_index == 8)
-                expected[0] = 1;
-            else if (button_index == 9)
-                expected[1] = 1;
-            wait_pad(buttons);
+        connected = 1;
+        for (button_index = 0; button_index < 8; button_index = button_index + 1) begin
+            buttons = 8'b1 << button_index;
+            wait_pad({3'b0, buttons[0], buttons[7:2], 1'b0, buttons[1]});
             latch_buttons;
-            read_buttons(expected);
+            read_buttons(buttons);
+            check(dut.gb_key === {buttons[3:0],buttons[5:4],buttons[6],buttons[7]},
+                  "Game Boy must see I and II as separate A and B keys");
         end
 
-        buttons = 12'hfff;
-        wait_pad(buttons);
+        buttons = 8'hff;
+        wait_pad(12'h1fd);
         latch_buttons;
         read_buttons(8'hff);
 
         overlay = 1;
         latch_buttons;
         read_buttons(8'h00);
+        check(dut.gb_key === 0 && dut.menu_buttons[8] && dut.menu_buttons[0],
+              "overlay must keep I/II for the menu only");
         overlay = 0;
         latch_buttons;
         read_buttons(8'hff);
+        connected = 0;
+        wait_pad(0);
+        latch_buttons;
+        read_buttons(0);
 
         $display("tb_nes_gamepad PASSED");
         $finish;

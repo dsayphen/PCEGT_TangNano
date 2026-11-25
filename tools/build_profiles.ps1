@@ -9,6 +9,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Profile -eq 'sgx_gpio26_input') {
+    throw 'GPIO26 is GT controller D1 on CN800; use sgx_gpio29_input for reload diagnostics.'
+}
 if ($SnesSdramPhase180 -and $Profile -ne 'snes') {
     throw '-SnesSdramPhase180 is a diagnostic option for -Profile snes only.'
 }
@@ -52,7 +55,6 @@ $profileIds = @{
     sgx = 1
     sgx_rv_diag = 1
     sgx_no_hdmi_audio = 1
-    sgx_gpio26_input = 1
     sgx_gpio29_input = 1
     sgx_gpio29_pulse = 1
     cd  = 2
@@ -120,19 +122,12 @@ foreach ($name in $profiles) {
                 "parameter [1:0] CORE_PROFILE = 2'd$id",
                 1)
         }
-        if ($name -in @('sgx_gpio26_input', 'sgx_gpio29_input')) {
+        if ($name -eq 'sgx_gpio29_input') {
             $profileSource = [regex]::Replace(
                 $profileSource,
                 'parameter CORE_RECONFIG_INPUT_ONLY = 0',
                 'parameter CORE_RECONFIG_INPUT_ONLY = 1',
                 1)
-            if ($name -eq 'sgx_gpio26_input') {
-                $profileSource = [regex]::Replace(
-                    $profileSource,
-                    'parameter CORE_RECONFIG_PIN = 29',
-                    'parameter CORE_RECONFIG_PIN = 26',
-                    1)
-            }
         } elseif ($name -eq 'sgx_gpio29_pulse') {
             $profileSource = [regex]::Replace(
                 $profileSource,
@@ -380,7 +375,7 @@ foreach ($name in $profiles) {
         } else {
             $topFile[0].SetAttribute('path', 'impl/profile-build/top_tang_nano20k.v')
         }
-        if ($name -in @('sgx_gpio26_input', 'sgx_gpio29_input', 'sgx_gpio29_pulse')) {
+        if ($name -in @('sgx_gpio29_input', 'sgx_gpio29_pulse')) {
             $constraintsFile = @($project.Project.FileList.File | Where-Object {
                 $_.GetAttribute('path') -eq 'constraints/tang_nano20k.cst'
             })
@@ -396,15 +391,6 @@ foreach ($name in $profiles) {
                 $constraintsText = $constraintsText.Replace(
                     $outputConstraint,
                     'IO_PORT "fpga_reconfig_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE;')
-            }
-            if ($name -eq 'sgx_gpio26_input') {
-                $gpio29Location = 'IO_LOC  "fpga_reconfig_n" 29;'
-                if (-not $constraintsText.Contains($gpio29Location)) {
-                    throw 'Expected the GPIO29 location before creating GPIO26 input constraints.'
-                }
-                $constraintsText = $constraintsText.Replace(
-                    $gpio29Location,
-                    'IO_LOC  "fpga_reconfig_n" 26;')
             }
             [System.IO.File]::WriteAllText(
                 $constraintsCopy,

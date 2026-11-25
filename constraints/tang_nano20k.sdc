@@ -28,7 +28,7 @@ set_clock_groups -asynchronous -group [get_clocks {sys_clk}] -group [get_clocks 
 set_false_path -from [get_ports {s1}]
 set_false_path -from [get_ports {s2}]
 set_false_path -from [get_ports {uart_rx}]
-set_false_path -from [get_ports {pad_data}]
+set_false_path -from [get_ports {pad_data[*]}]
 
 // The SD card answers on CMD/DAT0 in its own clock domain (the card retimes
 // them to the sd_clk this design generates, so they are not launched by any

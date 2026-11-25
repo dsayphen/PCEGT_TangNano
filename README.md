@@ -14,7 +14,7 @@ the board's speaker/headphone output or HDMI.
 ```
 microSD -> PicoRV32 + OSD -> SDRAM (HuCard / System Card, CD/ADPCM RAM)
 USB-UART -----------------> SDRAM (fallback HuCard loader)
-SNES pad -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
+GT controls -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
            PSG + CDDA + ADPCM -> I2S -> board audio output
 ```
 
@@ -29,7 +29,7 @@ SNES pad -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
 | 8 KiB work RAM, dual 64 KiB VRAMs, palette RAM | yes; VRAMs in SDRAM, work/palette RAM in block RAM |
 | Video output | 640x480-class HDMI/DVI, genlocked line doubler |
 | Audio | PSG/CDDA/ADPCM; onboard speaker or HDMI audio |
-| Controller | one SNES-style pad, 2/6-button modes; S1 resets the console |
+| Controller | original two-button GT control board on CN800, for all profiles; S1 resets the console |
 | ROM loading | microSD browser; USB-UART fallback, see section 4 |
 | CD-ROM² / Super CD | experimental CUE/BIN, System Card, CDDA, SCSI data and ADPCM |
 | Arcade Card | available in CD mode |
@@ -169,9 +169,9 @@ image with an external programmer.
 | HDMI TMDS clk ± | 33 / 34 | |
 | HDMI TMDS d0/d1/d2 ± | 35/36, 37/38, 39/40 | |
 | `pa_en`, `hp_din`, `hp_ws`, `hp_bck` | 51, 54, 55, 56 | on-board I2S amplifier |
-| `pad_clk` | 27 | SNES pad CLOCK |
-| `pad_latch` | 28 | SNES pad LATCH |
-| `pad_data` | 25 | SNES pad DATA (pulled up on chip) |
+| `pad_sel` | 27 | FPGA output to CN800 pin 6 (SEL) |
+| `pad_clr` | 28 | FPGA output to CN800 pin 7 (CLR) |
+| `pad_data[0..3]` | 25, 26, 30, 31 respectively | FPGA inputs from CN800 pins 2, 3, 4, 5 (D0-D3), pulled up on chip |
 
 ### LEDs
 
@@ -182,30 +182,29 @@ image with an external programmer.
 
 ### Game pad
 
-A **SNES controller** is wired to three GPIO pins (3.3 V only — do not feed the
-pad 5 V and then drive DATA back into the FPGA):
+Use the **original GT control board**, not a serial SNES pad or a console
+mini-DIN socket. On the `PCETang_PCB` schematic J4 mates with CN800. FPGA pin
+numbers in the table are package pins, not Tang header positions: SEL/CLR go
+to U1 header pads 8/9, and D0-D3 to pads 10/11/13/14. With power off, verify
+pin 1, ribbon orientation and continuity at both ends.
+CN800 pin 1 is **3.3 V only**; 8 and 10 are ground, 9 is NC, and 11/12
+are the two speaker connections, not GPIO or ground. Do not feed 5 V to the
+Tang inputs. The reader samples the two active-low banks once per 60 Hz scan.
 
-```
-   pad VCC   ->  3V3
-   pad GND   ->  GND
-   pad CLOCK ->  pin 27
-   pad LATCH ->  pin 28
-   pad DATA  ->  pin 25
-```
+| Profile | I | II | Run | Select |
+| --- | --- | --- | --- | --- |
+| Firmware / OSD | A (confirm) | B (back) | Start | Select |
+| PC Engine / SuperGrafx / CD | I | II | Run | Select |
+| NES / Game Boy / Game Boy Color / SNES | A | B | Start | Select |
+| Mega Drive, standard layout | C | B | Start | Mode |
+| Mega Drive, SF2 layout | B | A | Start | Mode |
 
-Mapping:
-
-| SNES | PC Engine |
-| --- | --- |
-| D-pad | D-pad |
-| A or X | button I |
-| B or Y | button II |
-| Select | SELECT |
-| Start | RUN |
+Directions keep their normal meaning. Other face and shoulder buttons have
+no physical equivalent. Games that require them cannot be fully controlled.
 
 Board button **S1** resets the console (the loaded ROM stays in SDRAM).
 
-If no pad is connected, DATA idles high and no button is reported; the console
+If no pad is connected, D0-D3 idle high and no button is reported; the console
 can still be reset with S1.
 
 In the firmware browser, Up/Down select a file, Left/Right change pages, A
@@ -264,15 +263,14 @@ or HDMI (`1`). The current game's pad mode lives in `/config/<game>.cfg`,
 without the image extension; the previous name remains a read fallback.
 `pad_mode` values are `0` (2 buttons), `1` (standard 6 buttons), and `2`
 (6-button SF2 layout). Recognized Street Fighter II/SF2 filenames default to
-mode 2 when no `pad_mode` is saved. Standard six-button mode keeps the existing
-mapping. In SF2 mode, SNES A/B/X/Y/L/R map to PCE II/III/V/IV/VI/I
-respectively. A saved per-game setting still overrides the default; the
-in-game Gamepad option cycles through all three modes.
+mode 2 when no `pad_mode` is saved. These settings select the **emulated**
+pad protocol; in either six-button mode the physical GT keys remain I and II,
+and III through VI stay released. A saved per-game setting still overrides
+the default.
 
 On the Mega Drive core, the same pause-menu Gamepad option selects `3 buttons`
 (`pad_mode=0`), `6 buttons` (`1`, the default) or `SF2` (`2`). The standard
-mapping is SNES B/A/Y = MD B/C/A, X/L/R = MD X/Y/Z and Select = Mode. In SF2
-mode, SNES Y/X/L map to MD X/Y/Z (punches) and B/A/R to MD A/B/C (kicks).
+and SF2 mappings for the two available action keys are shown above.
 Choose 3 buttons for the rare games that misbehave with a 6-button pad.
 
 Browser **Options** also provides a sprite limit of 16 or 32 per scanline,
