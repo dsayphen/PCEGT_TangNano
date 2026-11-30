@@ -3,8 +3,9 @@
 A PC Engine / SuperGrafx port of the
 [mist-devel/TurboGrafx16_FPGA](https://github.com/mist-devel/TurboGrafx16_FPGA)
 core to the **Sipeed Tang Nano 20K** (Gowin `GW2AR-LV18QN88C8/I7`). CD-ROM
-support is experimental. The board also has SNES and Mega Drive profiles, and
-an experimental combined NES / Game Boy / Game Boy Color profile.
+support is experimental. The board also has SNES and Mega Drive profiles,
+a combined NES / Game Boy / Game Boy Color profile, and a **Sega 8-bit**
+profile for Master System and Game Gear.
 
 The PicoRV32 firmware boots from SPI flash, browses a FAT-formatted microSD
 card on the OSD and loads game images into SDRAM. The USB-UART loader is also
@@ -36,6 +37,7 @@ SNES pad -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
 | SuperGrafx (second VDC / VPC) | yes (`SGX_SUPPORT = 1`) |
 | SNES | yes, `snes` profile, LoROM/HiROM up to 4 MiB (no enhancement chips) |
 | Mega Drive / Genesis | yes, `megadrive` profile |
+| Master System / Game Gear | `sega8` profile; firmware loader and both console modes tested in simulation |
 | NES + Game Boy / Game Boy Color | experimental combined `nesgb` profile |
 | Game Boy cartridges | ROM-only, MBC1, MBC3 without RTC, and MBC5; ROMs up to 0x3D8000 bytes |
 | Game Boy Color | `.gb` and `.gbc`; CGB mode follows header byte 0x143; mid-frame palette changes are approximated |
@@ -70,8 +72,8 @@ The script creates temporary Gowin project/config copies and stores each
 profile's bitstream and binary under
 `impl/profiles/{sgx,cd,snes,nesgb}/`.
 The `all` build selects `sgx` (HuCard, including ordinary PCE games), `cd`
-(CD-Rom), `snes`, and experimental `nesgb` (Nintendo 8-bit). The Mega Drive
-profile is built separately (see below).
+(CD-Rom), `snes`, and experimental `nesgb` (Nintendo 8-bit). Mega Drive
+and Sega 8-bit are built separately (see below).
 SGX is the default boot profile; Superset is no longer built or offered by
 the core selection menu. Each core image fits a 1 MiB flash slot. Core
 selection copies the selected image to the boot address, then requests a
@@ -93,7 +95,7 @@ Programmer can write the binary at this address.
 ### Core selection from the browser
 
 Browser Options (Select) provides
-**Choose core > HuCard / CD-Rom / Nintendo / Nintendo 8-bit / Mega Drive**.
+**Choose core > HuCard / CD-Rom / Nintendo / Nintendo 8-bit / Mega Drive / Sega 8-bit**.
 Selecting a different core asks for confirmation, checks the source slot's
 profile and size, then erases/programs/verifies the first 1 MiB of flash.
 The source slots and the firmware at `0x500000` are not modified.
@@ -133,6 +135,23 @@ The Mega Drive core is not part of the combined image. Build it with
 `impl/core-slots/megadrive_slot.bin` as raw SPI flash data at **`0x600000`**,
 with erase/program/verify limited to `0x600000..0x6FFFFF`.
 
+To build and test Sega 8-bit **without programming a board**, run:
+
+```powershell
+git submodule update --init -- rtl/sega8/smstang
+& .\firmware\build.ps1
+& .\tools\build_profiles.ps1 -Profile sega8
+& .\tools\prepare_core_slots.ps1 -Sega8Only
+& .\sim\run_sega8.ps1
+```
+
+The standalone image `impl/core-slots/sega8_slot.bin` is for
+**`0x700000..0x7FFFFF` only**. Its last 32 bytes are reserved for the slot
+manifest, leaving **1,048,544 bytes** for the raw Gowin `.bin`. Neither this
+build nor the simulator modifies the combined image or writes to flash.
+The Gowin Education build measured **907,418 bytes**, with **141,126 bytes
+free** before the manifest and no setup or hold violations.
+
 SPI flash map:
 
 | Offset | Content | File |
@@ -144,6 +163,7 @@ SPI flash map:
 | `0x400000` | Nintendo 8-bit slot | `cores_sgx_cd_snes_nesgb.bin` |
 | `0x500000` | Firmware | `firmware/firmware.bin` |
 | `0x600000` | Mega Drive slot | `megadrive_slot.bin` |
+| `0x700000` | Sega 8-bit slot (profile 7) | `sega8_slot.bin` |
 
 Launching a HuCard game from CD-Rom offers a switch to HuCard. Launching a CUE
 or a `(CD)` directory from HuCard offers a switch to CD-Rom. Accepting writes
@@ -213,7 +233,7 @@ opens a directory or loads a `.pce`, `.sgx` or `.cue`, and B goes to the parent
 directory. A folder ending in `(CD)` automatically opens its first CUE file.
 At startup the browser opens the core's default folder when it exists:
 `/pce` for HuCard, `/pcecd` for CD-ROM, `/snes` for Nintendo (SNES) and
-`/megadrive` for Mega Drive;
+`/megadrive` for Mega Drive and `/sms` for Sega 8-bit;
 otherwise it starts at the card root. B still goes up to the root.
 The SuperGrafx profile can also load standard `.pce` HuCard games.
 During a game, Select+Start opens the firmware pause menu (Resume, Reset,
@@ -224,6 +244,19 @@ The game's own RUN/Start button does not pause CD music on its own.
 ---
 
 ## 4. Loading a ROM
+
+**Sega 8-bit:** Select a raw cartridge (up to 4 MiB) anywhere on the SD card.
+The filename extension, not a header guess, selects the machine: `.sms` boots
+Master System; `.gg` boots Game Gear with its 12-bit palette and centered
+160x144 LCD window. Extensions are case-insensitive. On the SNES pad, B/Y
+is button 1, A/X is button 2, and Start is SMS Pause or Game Gear Start.
+Select+Start opens the firmware menu. NTSC only; cartridge RAM is volatile.
+See the [machine notes](rtl/sega8/README.md) for mapper and audio support.
+
+The standalone test above generates two original Z80 cartridges in
+`sim/gen/sega8/` and runs them through the board RTL using Icarus Verilog
+14 and Python 3. Their backdrops change color on SMS Pause (NMI) or GG
+Start (port `$00`); the test checks the palette, LCD bounds and HDMI pixels.
 
 Insert a FAT16/FAT32/exFAT microSD card with `.pce` HuCard images, `.sgx`
 SuperGrafx images or `.cue` files and their referenced BIN tracks. The
@@ -346,6 +379,7 @@ Resource use in the latest successfully placed Gowin builds:
 | SNES | 20,415 / 20,736 (99%) | 16,996 | 7,196 / 15,915 (46%) | 46 / 46 (100%) |
 | Nintendo 8-bit (NES + GB/GBC) | 18,119 / 20,736 (88%) | 15,588 | 7,397 / 15,915 (47%) | 46 / 46 (100%) |
 | Mega Drive | 19,593 / 20,736 (95%) | 13,915 | 10,271 / 15,915 (65%) | 46 / 46 (100%) |
+| Sega 8-bit | 8,176 / 20,736 (40%) | 6,993 | 3,609 / 15,915 (23%) | 32 / 46 (70%) |
 
 Run the available simulations from the repository root:
 
@@ -370,6 +404,9 @@ Run the available simulations from the repository root:
 * Mega Drive core: console RTL from
   [nand2mario/mdtang](https://github.com/nand2mario/mdtang), derived from
   Genesis-MiSTer; original headers and licenses are preserved in `rtl/mdtang/`.
+* Sega 8-bit: CPU, VDP, I/O and PSG from
+  [nand2mario/smstang](https://github.com/nand2mario/smstang), pinned as a
+  submodule. The build does not use the upstream board top, BIOS or test ROM.
 * Game Boy / Game Boy Color core: GBCandy Nano by kuangyl0212 (GPLv3, derived
   from VerilogBoy by Wenting Zhang), ported under `rtl/gbc/` with its license.
   The former DMG-only VerilogBoy sources remain under `rtl/gb/` (OHDL-1.0).

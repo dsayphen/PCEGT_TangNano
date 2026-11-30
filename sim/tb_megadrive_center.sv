@@ -11,7 +11,7 @@ module tb_megadrive_center;
     wire de, vs;
     megadrive_video dut (
         .clk(clk), .resetn(resetn), .ce(ce), .hblank(hblank), .vblank(vblank),
-        .rgb(rgb), .v30(v30), .pal(pal), .clk_pixel(clk_pixel), .pixel_resetn(resetn),
+        .rgb(rgb), .active_top(v30 ? 6'd0 : 6'd16), .pal(pal), .clk_pixel(clk_pixel), .pixel_resetn(resetn),
         .zoom(2'd1), .scanline(2'd0), .overlay(1'b0), .overlay_rgb(24'b0),
         .out_rgb(out_rgb), .pixel_x(pixel_x), .pixel_y(pixel_y), .frame_height(frame_height), .de(de), .vs(vs)
     );

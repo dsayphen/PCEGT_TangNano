@@ -8,7 +8,8 @@ module megadrive_video #(
 ) (
     input wire clk, resetn, ce, hblank, vblank,
     input wire [11:0] rgb,
-    input wire v30, pal,
+    input wire [5:0] active_top,
+    input wire pal,
     input wire clk_pixel, pixel_resetn,
     input wire [1:0] zoom, scanline,
     input wire overlay,
@@ -28,6 +29,8 @@ module megadrive_video #(
     reg [8:0] write_x = 0;
     reg line_h40 = 0;
     reg frame_pending = 1, line_first = 0, line_valid = 0;
+    wire line_start = !hblank && blank_d;
+    wire line_active = line_start ? !vblank : !line_vblank;
     integer i;
     initial for (i = 0; i < 1024; i = i + 1) lines[i] = 0;
     always @(posedge clk) begin
@@ -64,7 +67,8 @@ module megadrive_video #(
     reg [2:0] sync_line = 0, sync_bank = 0;
     reg [1:0] zoom_meta = 0, zoom_pix = 0, scan_meta = 0, scan_pix = 0;
     reg first_meta = 0, valid_meta = 0, h40_meta = 0;
-    reg v30_meta = 0, v30_pix = 0, pal_meta = 0, pal_pix = 0;
+    reg [5:0] top_meta = 0, top_pix = 0;
+    reg pal_meta = 0, pal_pix = 0;
     reg frame_long = 1;
     reg [8:0] source_lines = 0;
     reg frame_seen = 0;
@@ -84,8 +88,6 @@ module megadrive_video #(
     reg [9:0] y0, y1, y2;
     reg [11:0] color0, color1;
     wire line_event = sync_line[2] ^ sync_line[1];
-    wire line_start = !hblank && blank_d;
-    wire line_active = line_start ? !vblank : !line_vblank;
     localparam [10:0] X_LAST = H_TOTAL - 1;
     // A console line normally arrives LOCK_LEAD pixels before a pair starts;
     // anything outside the window forces a resynchronization.
@@ -127,8 +129,8 @@ module megadrive_video #(
         zoom_pix <= zoom_meta;
         scan_meta <= scanline;
         scan_pix <= scan_meta;
-        v30_meta <= v30;
-        v30_pix <= v30_meta;
+        top_meta <= active_top;
+        top_pix <= top_meta;
         pal_meta <= pal;
         pal_pix <= pal_meta;
         if (line_event) event_pending <= 1;
@@ -149,7 +151,7 @@ module megadrive_video #(
                 read_valid <= valid_meta;
                 if (frame_seen) source_lines <= source_lines + 1'b1;
                 if (first_meta) begin
-                    y <= v30_pix ? 10'd0 : 10'd16;
+                    y <= {4'd0, top_pix};
                     if (frame_seen)
                         frame_long <= source_lines[0];
                     source_lines <= 1;

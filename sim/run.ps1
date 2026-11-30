@@ -133,6 +133,22 @@ if ($CROSS) {
     if ($LASTEXITCODE) { throw 'converting megadrive_loader_test failed' }
     & $vvp sim\tb_snes_loader.vvp '+IMAGE=sim/megadrive_loader_test.hex'
     if ($LASTEXITCODE) { throw 'megadrive_loader_test failed' }
+    $null = New-Item -ItemType Directory -Force sim\gen
+    Push-Location sim
+    try {
+        & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
+            '-Wl,--gc-sections,--build-id=none,-T,..\firmware\baremetal.ld' -nostdlib `
+            -o gen\sega8_loader_test.elf start.o sega8_loader_test.c ..\firmware\util.c ..\firmware\picorv32.c -lgcc
+        if ($LASTEXITCODE) { throw 'compiling sega8_loader_test failed' }
+    } finally {
+        Pop-Location
+    }
+    & "${CROSS}objcopy" sim\gen\sega8_loader_test.elf sim\gen\sega8_loader_test.bin -O binary
+    if ($LASTEXITCODE) { throw 'objcopy sega8_loader_test failed' }
+    python tools\bin2hex.py sim\gen\sega8_loader_test.bin sim\gen\sega8_loader_test.hex 131072
+    if ($LASTEXITCODE) { throw 'converting sega8_loader_test failed' }
+    & $vvp sim\tb_snes_loader.vvp '+IMAGE=sim/gen/sega8_loader_test.hex'
+    if ($LASTEXITCODE) { throw 'sega8_loader_test failed' }
     Push-Location sim
     & "${CROSS}gcc" -x assembler-with-cpp -mabi=ilp32 -march=rv32i -c -o start.o ../firmware/start.S
     & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -Wall -c -o prog.o prog.c

@@ -46,6 +46,8 @@ static int check_entry_profile(const char *name, uint32_t size) {
     if (required == CORE_PROFILE_MEGADRIVE &&
         validate_megadrive_rom(name, size) != 0)
         return 0;
+    if (required == CORE_PROFILE_SEGA8 && validate_sega8_size(size) != 0)
+        return 0;
     core_offer_switch(required, name);
     return 0;
 }
@@ -79,7 +81,8 @@ static int compare_entry(const BrowserEntry *a, const BrowserEntry *b) {
 
 static void copy_entry(BrowserEntry *entry, const FILINFO *fno) {
     strcpy(entry->name, fno->fname);
-    entry->size = (uint32_t)fno->fsize;
+    // exFAT sizes can exceed 32 bits; never wrap a huge file into a valid ROM size.
+    entry->size = fno->fsize > UINT32_MAX ? UINT32_MAX : (uint32_t)fno->fsize;
     entry->is_dir = (fno->fattrib & AM_DIR) ? 1 : 0;
 }
 
@@ -265,6 +268,7 @@ void browser_default_dir(void) {
     case CORE_PROFILE_SNES: dir = "/snes"; break;
     case CORE_PROFILE_NINTENDO8: dir = "/nes"; break;
     case CORE_PROFILE_MEGADRIVE: dir = "/md"; break;
+    case CORE_PROFILE_SEGA8: dir = "/sms"; break;
     default: return;
     }
     if (f_stat(dir, &info) == FR_OK && (info.fattrib & AM_DIR))

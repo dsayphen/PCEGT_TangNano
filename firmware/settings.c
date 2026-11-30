@@ -30,7 +30,8 @@ int video_is_gameboy(void) {
 }
 
 int video_zoom_count(void) {
-    return video_is_gameboy() || CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ? 2 : 3;
+    return video_is_gameboy() || CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ||
+           CORE_PROFILE_ID == CORE_PROFILE_SEGA8 ? 2 : 3;
 }
 
 int video_is_gbc(void) {
@@ -297,14 +298,15 @@ void video_config_load(void) {
         if (starts_with(line, "reg_video_zoom=")) {
             video_zoom = parse_u8(line + 15);
             if (video_zoom > 2 ||
-                (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE && video_zoom > 1))
+                ((CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ||
+                  CORE_PROFILE_ID == CORE_PROFILE_SEGA8) && video_zoom > 1))
                 video_zoom = 1;
             reg_video_zoom = video_zoom;
         } else if (starts_with(line, "reg_scanline=")) {
             video_scanline = reg_scanline = parse_u8(line + 13);
         } else if (starts_with(line, "color_palette=")) {
             video_color = parse_u8(line + 14) ? 1 : 0;
-            if (CORE_PROFILE_ID != CORE_PROFILE_MEGADRIVE)
+            if (CORE_PROFILE_ID != CORE_PROFILE_MEGADRIVE && CORE_PROFILE_ID != CORE_PROFILE_SEGA8)
                 reg_color_mode = video_color;
         } else if (starts_with(line, "nes_palette=")) {
             unsigned value = parse_u8(line + 12);
@@ -414,7 +416,7 @@ int console_region = CONSOLE_REGION_NTSC_US;
 void audio_apply(void) {
     uint32_t volume = audio_paused ? 0 : (uint32_t)audio_volume;
 
-    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE) {
+    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE || CORE_PROFILE_ID == CORE_PROFILE_SEGA8) {
         reg_audio = volume | ((uint32_t)audio_output_hdmi << 12);
         return;
     }
@@ -517,7 +519,7 @@ void audio_config_save(void) {
 #define SYSTEM_CFG_FILE   "/config/system.cfg"
 
 void vdc_options_apply(void) {
-    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE)
+    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE || CORE_PROFILE_ID == CORE_PROFILE_SEGA8)
         return;
     reg_vdc_options = vdc_sprites_double ? 1u : 0u;
 }

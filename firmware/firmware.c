@@ -10,7 +10,7 @@
 // Source layout
 //   firmware.c   entry point, SD mount and the in-game main loop
 //   browser.c    SD card file browser
-//   rom.c        HuCard (.PCE/.SGX) loading
+//   rom.c        cartridge loading, including Sega 8-bit (.SMS/.GG)
 //   cd.c         CD-ROM emulation (CUE, System Card, SCSI, CD-DA)
 //   menu.c       pause menu, video/audio sub-menus, zoom/scanline shortcuts
 //   settings.c   video/audio/pad settings persisted under /config
@@ -67,8 +67,9 @@ static int mount_card(void) {
 
 // ---------------------------------------------------------------------------
 int main(void) {
-    // PCE 43.2 MHz, Nintendo 21.6 MHz, experimental MD 54 MHz.
+    // PCE 43.2 MHz, Nintendo 21.6 MHz, MD ~54 MHz, Sega 8-bit host 26.870192 MHz.
     uart_init(CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ? 469 :
+              CORE_PROFILE_ID == CORE_PROFILE_SEGA8 ? 233 :
               CORE_PROFILE_ID == CORE_PROFILE_SNES ||
               CORE_PROFILE_ID == CORE_PROFILE_NINTENDO8 ? 188 : 375);
 

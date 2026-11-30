@@ -88,7 +88,7 @@ module top_tang_nano20k_megadrive (
     megadrive_video scaler (
         .clk(mclk), .resetn(resetn), .ce(ce_pix), .hblank(hblank), .vblank(vblank),
         .rgb({red,green,blue}), .clk_pixel(clk_pixel), .pixel_resetn(hdmi_reset[2]),
-        .v30(resolution[1]),
+        .active_top(resolution[1] ? 6'd0 : 6'd16),
         .pal(console_region[1]),
         .zoom(video_zoom), .scanline(scanline), .overlay(osd_on), .overlay_rgb(osd_rgb),
         .osd_x(osd_x), .osd_y(osd_y), .osd_de(osd_de),

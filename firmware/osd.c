@@ -68,6 +68,9 @@ void title(void) {
     case CORE_PROFILE_MEGADRIVE:
         profile = "Sega";
         break;
+    case CORE_PROFILE_SEGA8:
+        profile = "Sega 8-bit";
+        break;
     default:
         profile = "Unknown core";
         break;

@@ -39,7 +39,8 @@ FRESULT f_unlink(const TCHAR *path) {
 }
 FRESULT f_stat(const TCHAR *path, FILINFO *info) {
     if (strcmp(path, "/games/game.pce") && strcmp(path, "/games/game.sgx") &&
-        strcmp(path, "/games/game.sfc") && strcmp(path, "/games/game.smc"))
+        strcmp(path, "/games/game.sfc") && strcmp(path, "/games/game.smc") &&
+        strcmp(path, "/games/game.SMS") && strcmp(path, "/games/game.gg"))
         return FR_NO_FILE;
     info->fsize = 4096;
     info->fattrib = 0;
@@ -131,6 +132,14 @@ int main(void) {
     check(core_autorun() == 0 && !present && !rom_loads, 21);
     prepare(CORE_PROFILE_SNES, "game.txt");
     check(core_autorun() == 0 && !present && !rom_loads, 22);
+    prepare(CORE_PROFILE_SEGA8, "game.SMS");
+    check(core_autorun() == 1 && !present && rom_loads == 1, 23);
+    prepare(CORE_PROFILE_SEGA8, "game.gg");
+    check(core_autorun() == 1 && !present && rom_loads == 1, 24);
+    prepare(CORE_PROFILE_MEGADRIVE, "game.gg");
+    check(core_autorun() == 0 && !present && !rom_loads, 25);
+    prepare(CORE_PROFILE_SEGA8, "game.pce");
+    check(core_autorun() == 0 && !present && !rom_loads, 26);
     (*(volatile uint32_t *)0x03000000) = 0;
     for (;;) {}
 }
