@@ -353,16 +353,54 @@ end
 localparam [22:0] CDRAM_BASE = 23'h5B_0000;  // reserved upper 256 KiB of bank 2
 localparam [22:0] ADRAM_BASE = 23'h5A_0000;  // 64 KiB before CD scratch RAM
 
-reg         cdram_pending;
-reg  [21:0] cdram_addr_r;
-reg         cdram_we_r;
+// CD RAM requests (see the CD RAM cache section below). CPU writes are posted
+// to a two-entry queue and only stall when it is full; reads stall only on a
+// miss that the cache, the stream buffer and the read-ahead cannot cover.
+reg         cdr_pending;   // demand read miss waiting for its SDRAM word
+reg         cdr_merge;     // ... carried by the read-ahead already in flight
+reg  [21:0] cdram_addr_r;  // last CPU read address
 reg  [7:0]  cdram_dout_r;
+reg         cdw_valid, cdw2_valid;
+reg  [21:0] cdw_addr, cdw2_addr;
+reg  [7:0]  cdw_data, cdw2_data;
+reg         cdp_queued;    // sequential read-ahead waiting for a free slot
+reg         cdp_busy;      // read-ahead in flight
+reg         cdp_kill;      // in-flight read-ahead overtaken by a CPU write
+reg  [19:0] cdp_key;
 wire        cdram_complete;
-wire [3:0]  cdram_complete_ds;
 wire [31:0] cdram_complete_dout;
 
 assign cdram_dout = cdram_dout_r;
-assign cdram_rdy  = ~cdram_pending;
+assign cdram_rdy  = !cdr_pending && !cdw2_valid;
+
+// CD RAM word key: bit 19 selects the CD-ROM^2 window, the rest is the SDRAM
+// word, so both CPU-side aliases of a word share one key.
+function [19:0] cdc_key;
+    input [21:0] a;
+    cdc_key = a[21] ? {1'b1, 3'b000, a[17:2]} : {1'b0, a[20:2]};
+endfunction
+
+function [22:0] cdc_word_addr;
+    input [19:0] k;
+    cdc_word_addr = k[19] ? CDRAM_BASE + {5'd0, k[15:0], 2'b00} :
+                            {2'b01, k[18:0], 2'b00};
+endfunction
+
+function [19:0] cdc_next;
+    input [19:0] k;
+    cdc_next = k[19] ? {4'b1000, k[15:0] + 16'd1} : {1'b0, k[18:0] + 19'd1};
+endfunction
+
+function [7:0] cdc_byte;
+    input [31:0] w;
+    input [1:0]  sel;
+    case (sel)
+        2'd0:    cdc_byte = w[7:0];
+        2'd1:    cdc_byte = w[15:8];
+        2'd2:    cdc_byte = w[23:16];
+        default: cdc_byte = w[31:24];
+    endcase
+endfunction
 
 reg  [3:0]  adram_high_nibble;
 reg         adram_wr_pending, adram_wr_queued;
@@ -448,15 +486,27 @@ reg  [1:0]  rv_mem_ack_sync;
 reg  [1:0]  rv_state;
 reg         rv_source_cd;  // latches which requester owns the in-flight transfer
 reg         rv_source_ad;
+reg         rv_cd_pf;      // ... and whether a CD read is the read-ahead
 
 assign cdram_complete = rv_source_cd && (rv_state == RV_WAIT) &&
                         (rv_mem_ack_sync[1] == rv_mem_req);
-assign cdram_complete_ds   = rv_mem_ds;
 assign cdram_complete_dout = rv_mem_dout;
 
 localparam RV_IDLE  = 2'd0;
 localparam RV_WAIT  = 2'd1;
 localparam RV_REPLY = 2'd2;
+
+// Slot priority: ADPCM write, posted CD write, PicoRV32, CD demand read,
+// ADPCM read, CD read-ahead. Posted CD writes go before PicoRV32 so firmware
+// never observes CD RAM older than what the CPU has already written.
+wire rv_slot  = rv_state == RV_IDLE && init_done && !adram_take_write;
+wire cdw_take = rv_slot && cdw_valid;
+wire rv_take  = rv_slot && !cdw_valid && rv_valid;
+wire cdr_take = rv_slot && !cdw_valid && !rv_valid &&
+                cdr_pending && !cdr_merge;
+wire cdp_take = rv_slot && !cdw_valid && !rv_valid &&
+                !(cdr_pending && !cdr_merge) && !adram_rd_pending && cdp_queued;
+wire [19:0] cdc_key_r = cdc_key(cdram_addr_r);
 
 always @(posedge clk) begin
     if (!resetn) begin
@@ -471,6 +521,7 @@ always @(posedge clk) begin
         rv_state        <= RV_IDLE;
         rv_source_cd    <= 1'b0;
         rv_source_ad    <= 1'b0;
+        rv_cd_pf        <= 1'b0;
     end else begin
         rv_mem_ack_sync <= {rv_mem_ack_sync[0], rv_mem_ack};
         rv_ready <= 1'b0;
@@ -485,9 +536,21 @@ always @(posedge clk) begin
                 rv_state     <= RV_WAIT;
                 rv_source_ad <= 1'b1;
                 rv_source_cd <= 1'b0;
+            end else if (cdw_take) begin
+                rv_mem_addr  <= cdw_addr[21] ?
+                                CDRAM_BASE + {5'd0, cdw_addr[17:0]} :
+                                {2'b01, cdw_addr[20:0]};
+                rv_mem_din   <= {4{cdw_data}};
+                rv_mem_ds    <= 4'b0001 << cdw_addr[1:0];
+                rv_mem_we    <= 1'b1;
+                rv_mem_req   <= ~rv_mem_req;
+                rv_state     <= RV_WAIT;
+                rv_source_cd <= 1'b1;
+                rv_source_ad <= 1'b0;
+                rv_cd_pf     <= 1'b0;
             // PicoRV32 drops mem_valid between requests, so it cannot starve
             // the console; the reverse would stall SD reads and CD audio feed.
-            end else if (init_done && rv_valid) begin
+            end else if (rv_take) begin
                 rv_mem_addr  <= {rv_addr[22:2], 2'b00};
                 rv_mem_din   <= rv_wdata;
                 rv_mem_ds    <= rv_wstrb;
@@ -496,17 +559,16 @@ always @(posedge clk) begin
                 rv_state     <= RV_WAIT;
                 rv_source_cd <= 1'b0;
                 rv_source_ad <= 1'b0;
-            end else if (init_done && cdram_pending) begin
-                rv_mem_addr  <= cdram_addr_r[21] ?
-                                CDRAM_BASE + {5'd0, cdram_addr_r[17:0]} :
-                                {2'b01, cdram_addr_r[20:0]};
-                rv_mem_din   <= {4{cdram_din_q}};
-                rv_mem_ds    <= 4'b0001 << cdram_addr_r[1:0];
-                rv_mem_we    <= cdram_we_r;
+            // CD reads fetch the whole SDRAM word for the cache line.
+            end else if (cdr_take || cdp_take) begin
+                rv_mem_addr  <= cdc_word_addr(cdr_take ? cdc_key_r : cdp_key);
+                rv_mem_ds    <= 4'b1111;
+                rv_mem_we    <= 1'b0;
                 rv_mem_req   <= ~rv_mem_req;
                 rv_state     <= RV_WAIT;
                 rv_source_cd <= 1'b1;
                 rv_source_ad <= 1'b0;
+                rv_cd_pf     <= !cdr_take;
             end else if (init_done && adram_rd_pending) begin
                 rv_mem_addr  <= ADRAM_BASE + {7'd0, adram_rd_tag, 2'b00};
                 rv_mem_ds    <= 4'b1111;
@@ -519,8 +581,8 @@ always @(posedge clk) begin
 
             RV_WAIT: if (rv_mem_ack_sync[1] == rv_mem_req) begin
                 if (rv_source_ad || rv_source_cd) begin
-                    // cdram_pending/cdram_dout are cleared/latched by the
-                    // combinational cdram_complete pulse above.
+                    // CD and ADPCM completions are consumed through the
+                    // combinational cdram_complete/adram_complete pulses.
                 end else begin
                     if (!rv_mem_we)
                         rv_rdata <= rv_mem_dout;
@@ -545,58 +607,89 @@ end
 // write-allocate, keyed by the SDRAM word so CPU-side aliases stay coherent.
 // The synchronous RAM lookup costs one clock: the decision lands 2 clocks
 // after the CPU address change, still ahead of its WAIT_N sample at 5.
+//
+// SRAM never stalls the CPU, so the SDRAM round trip is hidden as far as
+// coherence allows:
+//  - writes are posted (two-entry queue; the CPU only waits when both are
+//    taken) and update a cached line in place;
+//  - a demand miss also queues a read-ahead of the next word, which fills
+//    the cache and a one-word stream buffer. Consuming the buffered word
+//    chains the next read-ahead, so straight-line code and sequential data
+//    run from CD RAM without wait states after the first miss.
+// Ordering: the PicoRV32 channel is serial and queued writes go out before
+// any CD read, so a read can only return stale data if it was issued before
+// a write to its word; that read-ahead is killed instead of filling.
 // -------------------------------------------------------------------------
 localparam CDC_IDX = CDRAM_CACHE_IDX;
 localparam CDC_TAG = 20 - CDRAM_CACHE_IDX;
 localparam [CDC_IDX-1:0] CDC_LAST = {CDC_IDX{1'b1}};
 
-function [19:0] cdc_key;
-    input [21:0] a;
-    cdc_key = a[21] ? {1'b1, 3'b000, a[17:2]} : {1'b0, a[20:2]};
-endfunction
-
-reg  [21:0] cdram_addr_q2;
+reg  [21:0] cdram_addr_q2, cdram_addr_q3;
 reg  [7:0]  cdram_din_q2;
 reg         cdram_rd_q2, cdram_rd_q3, cdram_wr_q2, cdram_wr_q3;
 wire [19:0] cdc_key_q  = cdc_key(cdram_addr_q);
 wire [19:0] cdc_key_q2 = cdc_key(cdram_addr_q2);
-wire [19:0] cdc_key_r  = cdc_key(cdram_addr_r);
 wire [CDC_IDX-1:0] cdc_rd_idx = cdc_key_q[CDC_IDX-1:0];
 
 reg                cdc_clr_busy;
 reg  [CDC_IDX-1:0] cdc_clr_idx;
-reg                cdc_lookup_bad;
+// The lookup RAMs are read-first: a write in the lookup clock is invisible.
+// Tag writes are forwarded so a CPU write right after a fill still hits.
+reg                cdc_clr_bad, cdc_data_bad, cdc_tag_fwd;
+reg  [CDC_TAG:0]   cdc_tag_fwd_data;
 wire [CDC_TAG:0]   cdc_tag_q;
 wire [31:0]        cdc_data_q;
-wire [31:0]        cdc_data_shift = cdc_data_q >> {cdram_addr_q2[1:0], 3'b000};
+wire [CDC_TAG:0]   cdc_tag_eff = cdc_tag_fwd ? cdc_tag_fwd_data : cdc_tag_q;
 
-wire cdc_hit = !cdc_lookup_bad && cdc_tag_q[CDC_TAG] &&
-               cdc_tag_q[CDC_TAG-1:0] == cdc_key_q2[19:CDC_IDX];
-wire cdc_new_wr = !cdram_pending && cdram_wr_q2 && !cdram_wr_q3;
-wire cdc_new_rd = !cdram_pending && !cdc_new_wr && cdram_rd_q2 &&
+wire cdc_tag_match = !cdc_clr_bad && cdc_tag_eff[CDC_TAG] &&
+                     cdc_tag_eff[CDC_TAG-1:0] == cdc_key_q2[19:CDC_IDX];
+wire cdc_hit = cdc_tag_match && !cdc_tag_fwd && !cdc_data_bad;
+
+// stream buffer: the last read-ahead word
+reg         cdb_valid, cdb_used;
+reg  [19:0] cdb_key;
+reg  [31:0] cdb_data;
+wire cdb_hit = cdb_valid && cdb_key == cdc_key_q2;
+
+// New write: write-strobe rising edge, or an address change while it stays
+// high (back-to-back pushes). New read: address change, mirroring the ROM
+// channel, since the PCE CPU can hold the same read cycle for several clocks.
+wire cdc_new_wr = cdram_wr_q2 &&
+                  (!cdram_wr_q3 || cdram_addr_q2 != cdram_addr_q3);
+wire cdc_new_rd = !cdr_pending && !cdc_new_wr && cdram_rd_q2 &&
                   (!cdram_rd_q3 || cdram_addr_q2 != cdram_addr_r);
+wire cdc_wr_hit = cdc_new_wr && cdc_tag_match;
+
+wire cdc_done    = cdram_complete && !rv_mem_we;
+wire cdc_done_rd = cdc_done && !rv_cd_pf;
+wire cdc_done_pf = cdc_done && rv_cd_pf;
+wire cdp_match_q2 = cdp_busy && !cdp_kill && cdp_key == cdc_key_q2;
+// the read-ahead word is (or will be) used right away: chain the next one
+wire cdp_chain = (cdr_pending && cdr_merge) || (cdc_new_rd && cdp_match_q2);
 
 // Firmware writes into the CD RAM window (save states, clears) bypass the CPU
 // path, so drop the matching line when the RV request is accepted.
 wire [22:0] cdc_rv_off = rv_addr - CDRAM_BASE;
 wire [19:0] cdc_rv_key = {1'b1, 3'b000, cdc_rv_off[17:2]};
-wire cdc_rv_inval = rv_state == RV_IDLE && !adram_take_write && init_done &&
-                    rv_valid && (|rv_wstrb) && cdc_rv_off < 23'h04_0000;
+wire cdc_rv_inval = rv_take && (|rv_wstrb) && cdc_rv_off < 23'h04_0000;
 
-wire cdc_fill   = cdram_complete && !cdram_we_r && !cdc_clr_busy && !cdc_rv_inval;
-wire cdc_wr_hit = cdc_new_wr && cdc_hit;
+// A CPU write owns the data port in its decision clock; demand fills cannot
+// collide with one (the CPU is stalled), a read-ahead fill is dropped.
+wire cdc_fill = !cdc_new_wr && !cdc_clr_busy && !cdc_rv_inval &&
+                (cdc_done_rd || (cdc_done_pf && !cdp_kill));
+wire [19:0] cdc_fill_key = rv_cd_pf ? cdp_key : cdc_key_r;
 
 wire               cdc_tag_we    = cdc_clr_busy || cdc_rv_inval || cdc_fill;
 wire [CDC_IDX-1:0] cdc_tag_waddr = cdc_clr_busy ? cdc_clr_idx :
                                    cdc_rv_inval ? cdc_rv_key[CDC_IDX-1:0] :
-                                                  cdc_key_r[CDC_IDX-1:0];
-wire [CDC_TAG:0]   cdc_tag_wdata = cdc_fill ? {1'b1, cdc_key_r[19:CDC_IDX]} :
+                                                  cdc_fill_key[CDC_IDX-1:0];
+wire [CDC_TAG:0]   cdc_tag_wdata = cdc_fill ? {1'b1, cdc_fill_key[19:CDC_IDX]} :
                                               {(CDC_TAG+1){1'b0}};
 
 wire [3:0]         cdc_data_we    = cdc_fill   ? 4'b1111 :
                                     cdc_wr_hit ? (4'b0001 << cdram_addr_q2[1:0]) :
                                                  4'b0000;
-wire [CDC_IDX-1:0] cdc_data_waddr = cdc_fill ? cdc_key_r[CDC_IDX-1:0] :
+wire [CDC_IDX-1:0] cdc_data_waddr = cdc_fill ? cdc_fill_key[CDC_IDX-1:0] :
                                                cdc_key_q2[CDC_IDX-1:0];
 wire [31:0]        cdc_data_wdata = cdc_fill ? cdram_complete_dout :
                                                {4{cdram_din_q2}};
@@ -617,27 +710,41 @@ generate
     end
 endgenerate
 
-// New read: trigger on an address change (mirrors the ROM channel, since the
-// PCE CPU can hold the same read cycle for several clocks). New write:
-// trigger on the write-strobe's rising edge, since every write must land.
-// Cleared once the RV state machine above reports the SDRAM round trip done.
 always @(posedge clk) begin
-    cdram_addr_q2  <= cdram_addr_q;
-    cdram_din_q2   <= cdram_din_q;
-    cdc_lookup_bad <= cdc_clr_busy ||
-                      (cdc_tag_we && cdc_tag_waddr == cdc_rd_idx) ||
-                      ((|cdc_data_we) && cdc_data_waddr == cdc_rd_idx);
+    cdram_addr_q2    <= cdram_addr_q;
+    cdram_addr_q3    <= cdram_addr_q2;
+    cdram_din_q2     <= cdram_din_q;
+    cdc_clr_bad      <= cdc_clr_busy;
+    cdc_tag_fwd      <= cdc_tag_we && cdc_tag_waddr == cdc_rd_idx;
+    cdc_tag_fwd_data <= cdc_tag_wdata;
+    cdc_data_bad     <= (|cdc_data_we) && cdc_data_waddr == cdc_rd_idx;
+    if (cdc_done_pf) begin
+        cdb_key  <= cdp_key;
+        cdb_data <= cdram_complete_dout;
+    end
     if (!resetn) begin
-        cdram_rd_q2   <= 1'b0;
-        cdram_rd_q3   <= 1'b0;
-        cdram_wr_q2   <= 1'b0;
-        cdram_wr_q3   <= 1'b0;
-        cdram_pending <= 1'b0;
-        cdram_addr_r  <= 22'd0;
-        cdram_we_r    <= 1'b0;
-        cdram_dout_r  <= 8'hff;
-        cdc_clr_busy  <= 1'b1;
-        cdc_clr_idx   <= {CDC_IDX{1'b0}};
+        cdram_rd_q2  <= 1'b0;
+        cdram_rd_q3  <= 1'b0;
+        cdram_wr_q2  <= 1'b0;
+        cdram_wr_q3  <= 1'b0;
+        cdr_pending  <= 1'b0;
+        cdr_merge    <= 1'b0;
+        cdram_addr_r <= 22'd0;
+        cdram_dout_r <= 8'hff;
+        cdw_valid    <= 1'b0;
+        cdw2_valid   <= 1'b0;
+        cdw_addr     <= 22'd0;
+        cdw2_addr    <= 22'd0;
+        cdw_data     <= 8'd0;
+        cdw2_data    <= 8'd0;
+        cdp_queued   <= 1'b0;
+        cdp_busy     <= 1'b0;
+        cdp_kill     <= 1'b0;
+        cdp_key      <= 20'd0;
+        cdb_valid    <= 1'b0;
+        cdb_used     <= 1'b0;
+        cdc_clr_busy <= 1'b1;
+        cdc_clr_idx  <= {CDC_IDX{1'b0}};
     end else begin
         cdram_rd_q2 <= cdram_rd_q;
         cdram_rd_q3 <= cdram_rd_q2;
@@ -654,28 +761,91 @@ always @(posedge clk) begin
                 cdc_clr_busy <= 1'b0;
         end
 
-        if (cdram_complete) begin
-            cdram_pending <= 1'b0;
-            if (!cdram_we_r) begin
-                case (cdram_complete_ds)
-                    4'b0001: cdram_dout_r <= cdram_complete_dout[7:0];
-                    4'b0010: cdram_dout_r <= cdram_complete_dout[15:8];
-                    4'b0100: cdram_dout_r <= cdram_complete_dout[23:16];
-                    default: cdram_dout_r <= cdram_complete_dout[31:24];
-                endcase
-            end
-        end else if (cdc_new_wr) begin
-            cdram_pending <= 1'b1;
-            cdram_addr_r  <= cdram_addr_q2;
-            cdram_we_r    <= 1'b1;
-        end else if (cdc_new_rd) begin
-            cdram_addr_r <= cdram_addr_q2;
-            if (cdc_hit) begin
-                cdram_dout_r <= cdc_data_shift[7:0];
+        // posted writes: the head entry is dispatched, the tail moves up
+        if (cdw_take) begin
+            cdw_valid  <= cdw2_valid;
+            cdw_addr   <= cdw2_addr;
+            cdw_data   <= cdw2_data;
+            cdw2_valid <= 1'b0;
+        end
+        if (cdc_new_wr) begin
+            if (!cdw_valid || (cdw_take && !cdw2_valid)) begin
+                cdw_valid <= 1'b1;
+                cdw_addr  <= cdram_addr_q2;
+                cdw_data  <= cdram_din_q2;
             end else begin
-                cdram_pending <= 1'b1;
-                cdram_we_r    <= 1'b0;
+                cdw2_valid <= 1'b1;
+                cdw2_addr  <= cdram_addr_q2;
+                cdw2_data  <= cdram_din_q2;
             end
+        end
+
+        // demand reads
+        if (cdc_done_rd) begin
+            cdr_pending  <= 1'b0;
+            cdram_dout_r <= cdc_byte(cdram_complete_dout, cdram_addr_r[1:0]);
+        end
+        if (cdc_done_pf && cdr_pending && cdr_merge) begin
+            cdr_merge <= 1'b0;
+            if (!cdp_kill) begin
+                cdr_pending  <= 1'b0;
+                cdram_dout_r <= cdc_byte(cdram_complete_dout, cdram_addr_r[1:0]);
+            end
+        end
+        if (cdc_new_rd) begin
+            cdram_addr_r <= cdram_addr_q2;
+            if (cdc_hit)
+                cdram_dout_r <= cdc_byte(cdc_data_q, cdram_addr_q2[1:0]);
+            else if (cdb_hit)
+                cdram_dout_r <= cdc_byte(cdb_data, cdram_addr_q2[1:0]);
+            else if (cdp_match_q2 && cdc_done_pf)
+                cdram_dout_r <= cdc_byte(cdram_complete_dout, cdram_addr_q2[1:0]);
+            else begin
+                cdr_pending <= 1'b1;
+                cdr_merge   <= cdp_match_q2;
+            end
+        end
+
+        // sequential read-ahead
+        if (cdr_take) begin
+            cdp_key    <= cdc_next(cdc_key_r);
+            cdp_queued <= 1'b1;
+        end
+        if (cdp_take) begin
+            cdp_queued <= 1'b0;
+            cdp_busy   <= 1'b1;
+            cdp_kill   <= 1'b0;
+        end
+        if (cdc_done_pf) begin
+            cdp_busy <= 1'b0;
+            if (cdp_chain && !cdp_kill) begin
+                cdp_key    <= cdc_next(cdp_key);
+                cdp_queued <= 1'b1;
+            end
+        end
+        if (cdc_new_rd && cdb_hit && !cdb_used && !cdp_busy && !cdp_take) begin
+            cdp_key    <= cdc_next(cdb_key);
+            cdp_queued <= 1'b1;
+        end
+        if (cdc_new_wr && (cdp_busy || cdp_take) && cdc_key_q2 == cdp_key)
+            cdp_kill <= 1'b1;
+        if (ld_active) begin
+            cdp_queued <= 1'b0;
+            if (cdp_busy || cdp_take)
+                cdp_kill <= 1'b1;
+        end
+
+        // stream buffer
+        if (cdc_done_pf) begin
+            cdb_valid <= !cdp_kill && !ld_active && !cdc_clr_busy &&
+                         !(cdc_new_wr && cdc_key_q2 == cdp_key);
+            cdb_used  <= cdp_chain;
+        end else begin
+            if (cdc_new_rd && cdb_hit && !cdp_busy && !cdp_take)
+                cdb_used <= 1'b1;
+            if ((cdc_new_wr && cdc_key_q2 == cdb_key) || cdc_rv_inval ||
+                cdc_clr_busy || ld_active)
+                cdb_valid <= 1'b0;
         end
     end
 end

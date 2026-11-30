@@ -171,7 +171,7 @@ $gowinPrimSim = if ($env:GOWIN_HOME) {
 } else {
     'G:\Gowin\Gowin_V1.9.11.03_Education_x64\IDE\simlib\gw2a\prim_sim.v'
 }
-foreach ($tb in @('tb_nes_gamepad', 'tb_gb_cart_mapper', 'tb_gbc_core', 'tb_gbc_apu', 'tb_nintendo_video', 'tb_gbc_color_correct', 'tb_nintendo_iosys', 'tb_snes_frame_probe', 'tb_snes_port_diag', 'tb_snes_vram_stream', 'tb_snes_rom_hi', 'tb_snes_video', 'tb_snes_video_stream', 'tb_snes_video_stream_bilinear', 'tb_snes_iosys_memory', 'tb_flash_pio', 'tb_textdisp', 'tb_dvi_video_window', 'tb_rom_source_arb', 'tb_sprite_stream', 'tb_sdram_reload', 'tb_vram_clear', 'tb_arcade_ram', 'tb_rom_cache', 'tb_rv_uart_diagnostic', 'tb_rv_x22', 'tb_rv_memory_probe')) {
+foreach ($tb in @('tb_nes_gamepad', 'tb_gb_cart_mapper', 'tb_gbc_core', 'tb_gbc_apu', 'tb_nintendo_video', 'tb_gbc_color_correct', 'tb_nintendo_iosys', 'tb_snes_frame_probe', 'tb_snes_port_diag', 'tb_snes_vram_stream', 'tb_snes_rom_hi', 'tb_snes_video', 'tb_snes_video_stream', 'tb_snes_video_stream_bilinear', 'tb_snes_iosys_memory', 'tb_flash_pio', 'tb_textdisp', 'tb_dvi_video_window', 'tb_rom_source_arb', 'tb_sprite_stream', 'tb_sdram_reload', 'tb_vram_clear', 'tb_arcade_ram', 'tb_cdram_stream', 'tb_rom_cache', 'tb_rv_uart_diagnostic', 'tb_rv_x22', 'tb_rv_memory_probe')) {
     if ($tb -eq 'tb_dvi_video_window' -and -not (Test-Path $gowinPrimSim)) {
         Write-Warning 'Gowin GW2A simulation library unavailable; skipping tb_dvi_video_window.'
         continue
@@ -203,6 +203,7 @@ foreach ($tb in @('tb_nes_gamepad', 'tb_gb_cart_mapper', 'tb_gbc_core', 'tb_gbc_
         'tb_sdram_reload'   { @('sim/tb_sdram_reload.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
         'tb_vram_clear' { @('sim/tb_vram_clear.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
         'tb_arcade_ram' { @('sim/tb_arcade_ram.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
+        'tb_cdram_stream' { @('sim/tb_cdram_stream.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
         'tb_rom_cache'  { @('sim/tb_rom_cache.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
     }
     $flags = @('-g2005-sv')

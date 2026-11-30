@@ -67,16 +67,21 @@ sdram_model sd (
     .DQM(dqm), .clk(clk_mem)
 );
 
+// One CPU bus cycle: WAIT_N is sampled five clocks after the address change.
+// Writes are posted, so they only wait while the write queue is full.
 task write_byte;
     input [21:0] address;
     input [7:0] value;
+    integer i;
     begin
         @(negedge clk);
         cd_addr = address;
         cd_din = value;
         cd_wr = 1;
-        wait (!cd_rdy);
-        wait (cd_rdy);
+        for (i = 0; i < 6; i = i + 1)
+            @(posedge clk);
+        while (!cd_rdy)
+            @(posedge clk);
         @(negedge clk);
         cd_wr = 0;
     end
@@ -85,12 +90,15 @@ endtask
 task read_byte;
     input [21:0] address;
     input [7:0] expected;
+    integer i;
     begin
         @(negedge clk);
         cd_addr = address;
         cd_rd = 1;
-        wait (!cd_rdy);
-        wait (cd_rdy);
+        for (i = 0; i < 6; i = i + 1)
+            @(posedge clk);
+        while (!cd_rdy)
+            @(posedge clk);
         #1;
         if (cd_dout !== expected) begin
             $display("FAIL %h: got %h, expected %h", address, cd_dout, expected);

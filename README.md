@@ -341,16 +341,15 @@ Resource use in the latest successfully placed Gowin builds:
 
 | Profile | Logic (Total) | LUT | Registers | BSRAM |
 | --- | ---: | ---: | ---: | ---: |
-| SGX | 13,649 / 20,736 (66%) | 10,516 | 7,100 / 15,915 (45%) | 43 / 46 (94%) |
-| CD | 15,480 / 20,736 (75%) | 12,196 | 7,489 / 15,915 (48%) | 41 / 46 (90%) |
+| SGX | 14,259 / 20,736 (69%) | 10,863 | 7,380 / 15,915 (47%) | 43 / 46 (94%) |
+| CD | 16,273 / 20,736 (79%) | 12,680 | 7,731 / 15,915 (49%) | 41 / 46 (90%) |
 | SNES | 20,415 / 20,736 (99%) | 16,996 | 7,196 / 15,915 (46%) | 46 / 46 (100%) |
 | Nintendo 8-bit (NES + GB/GBC) | 18,119 / 20,736 (88%) | 15,588 | 7,397 / 15,915 (47%) | 46 / 46 (100%) |
 | Mega Drive | 19,593 / 20,736 (95%) | 13,915 | 10,271 / 15,915 (65%) | 46 / 46 (100%) |
 
-The resource figures above predate the SGX/CD VRAM and ROM fixes below,
-which add a few hundred registers and no BSRAM.
+The SGX and CD figures include the VRAM, ROM and CD RAM changes below.
 
-#### SDRAM-backed VDC and HuCard ROM (SGX and CD profiles)
+#### SDRAM-backed VDC, HuCard ROM and CD RAM (SGX and CD profiles)
 
 On the SGX and CD profiles, VRAM is in SDRAM. A VRAM read result arrives
 about 5 `CLK` after the address (`VRAM_FAST = 0`). The PCE profile keeps
@@ -377,6 +376,22 @@ VRAM in BSRAM (`VRAM_FAST = 1`), and the changes below do not affect it.
   7, so games no longer stall the CPU on every ROM fetch. Loader writes and
   every reload (`ld_active`) invalidate the cache, including a fill already
   in progress.
+- On the CD profile, the CD-ROM² scratch RAM and the Arcade Card RAM sit
+  behind a direct-mapped cache in front of SDRAM. Real hardware uses SRAM,
+  so the controller hides the SDRAM round trip:
+  - CPU writes are posted to a two-entry queue. The CPU waits only when
+    both entries are taken.
+  - A read miss also fetches the next 32-bit word ahead. Using that word
+    fetches the next one, so code and sequential data (`TII` copies) run
+    without wait states after the first miss.
+  - Consecutive writes that keep the write strobe high (stack pushes) are
+    each recorded. Before, only the first one was.
+  - Queued CPU writes reach SDRAM before any PicoRV32 access. Firmware
+    writes into the CD RAM window invalidate the cache and the read-ahead.
+
+  In `tb_cdram_stream`, 64 sequential reads now wait once instead of 16
+  times. A write no longer waits (it used to cost 6 to 17 `CLK`). A
+  64-byte copy waits 16 `CLK` instead of 902.
 
 Run the available simulations from the repository root:
 
@@ -385,9 +400,11 @@ Run the available simulations from the repository root:
 & .\sim\run_megadrive_probe.ps1
 ```
 
-`run.ps1` includes two tests for these fixes:
+`run.ps1` includes three tests for these fixes:
 
 - `tb_rom_cache`: ROM cache coherency and throughput, and VDC bit-15 isolation.
+- `tb_cdram_stream`: CD RAM coherency under HuC6280 bus timing with competing
+  PicoRV32 and ADPCM traffic (random and directed), and CPU wait states.
 - `tb_vdc_late_capture` (GHDL): compares a `VRAM_FAST = 0` VDC on 5-`CLK`
   VRAM with a `VRAM_FAST = 1` reference at 5.37 and 10.7 MHz dot clocks
   (about seven minutes). It checks
