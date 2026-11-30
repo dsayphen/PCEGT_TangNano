@@ -347,12 +347,52 @@ Resource use in the latest successfully placed Gowin builds:
 | Nintendo 8-bit (NES + GB/GBC) | 18,119 / 20,736 (88%) | 15,588 | 7,397 / 15,915 (47%) | 46 / 46 (100%) |
 | Mega Drive | 19,593 / 20,736 (95%) | 13,915 | 10,271 / 15,915 (65%) | 46 / 46 (100%) |
 
+The resource figures above predate the SGX/CD VRAM and ROM fixes below,
+which add a few hundred registers and no BSRAM.
+
+#### SDRAM-backed VDC and HuCard ROM (SGX and CD profiles)
+
+On the SGX and CD profiles, VRAM is in SDRAM. A VRAM read result arrives
+about 5 `CLK` after the address (`VRAM_FAST = 0`). The PCE profile keeps
+VRAM in BSRAM (`VRAM_FAST = 1`), and the changes below do not affect it.
+
+- `huc6270.vhd` captures every VRAM read in the slot `CAP_CE`, two `CLK`
+  after the next dot. Background fetches already worked this way. With
+  `VRAM_FAST = 0`, the following reads now do too:
+  - sprite pattern fetches, with their tile metadata;
+  - SATB DMA writes to the SAT;
+  - CPU `VRR` reads;
+  - VRAM-to-VRAM DMA reads.
+
+  These reads used to take data from the previous slot, which caused sprite
+  and DMA corruption.
+- `pce_sdram_ctrl_3ch.v` handles VDC addresses with bit 15 set (beyond the
+  32K-word VRAM) as a flag carried with the request:
+  - reads return zero;
+  - writes are dropped.
+
+  Before, such an access could zero or corrupt the result of another slot.
+- The HuCard ROM port has a cache of eight 32-bit lines and prefetches the
+  next line. Sequential CPU reads take about 2 `CLK` per byte instead of
+  7, so games no longer stall the CPU on every ROM fetch. Loader writes and
+  every reload (`ld_active`) invalidate the cache, including a fill already
+  in progress.
+
 Run the available simulations from the repository root:
 
 ```powershell
 & .\sim\run.ps1
 & .\sim\run_megadrive_probe.ps1
 ```
+
+`run.ps1` includes two tests for these fixes:
+
+- `tb_rom_cache`: ROM cache coherency and throughput, and VDC bit-15 isolation.
+- `tb_vdc_late_capture` (GHDL): compares a `VRAM_FAST = 0` VDC on 5-`CLK`
+  VRAM with a `VRAM_FAST = 1` reference at 5.37 and 10.7 MHz dot clocks
+  (about seven minutes). It checks
+  pixels, `VRR` reads and VRAM DMA. `sim/gowin_dp_sim.vhd` provides
+  behavioural models of the Gowin DPB IP cores for this test.
 
 ---
 

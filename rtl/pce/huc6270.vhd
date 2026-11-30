@@ -206,6 +206,20 @@ architecture rtl of HUC6270 is
 	signal CAP_CE    : std_logic := '0';
 	signal SLOT_Q    : slot_t;
 	signal BG_X_SKIP : std_logic := '0';
+	-- SDRAM-backed VRAM (VRAM_FAST = 0): every read is captured on CAP_CE, two
+	-- CLK into the following slot, instead of on the DCK_CE edge that ends the
+	-- slot. At 10.74 MHz that edge comes only 4 CLK after the address, before
+	-- the SDRAM data (~5 CLK), and at 7.16 MHz the margin is a single CLK.
+	constant LATE_CAP : boolean := VRAM_FAST = 0;
+	signal SPR_LATE      : std_logic;
+	signal SPR_CAP_SLOT  : slot_t := NOP;
+	signal SPR_CAP_TILE  : std_logic := '0';
+	signal SPR_CAP_MODE  : std_logic_vector(1 downto 0) := "00";
+	signal CPURD_CAP     : std_logic := '0';
+	signal DMA_CAP       : std_logic := '0';
+	signal DMAS_CAP      : std_logic := '0';
+	signal DMAS_CAP_ADDR : std_logic_vector(7 downto 0) := (others => '0');
+	signal SAT_WR_ADDR   : std_logic_vector(7 downto 0);
 	signal DISP 			: std_logic_vector(7 downto 0);
 	signal BORD 			: std_logic_vector(7 downto 0);
 	signal GRID_BG 		: std_logic_vector(7 downto 0);
@@ -293,6 +307,16 @@ architecture rtl of HUC6270 is
 	signal SPR_TILE_TOP 	: std_logic;
 	signal SPR_TILE_BOTTOM: std_logic;
 	signal SPR_TILE_SAVE : std_logic;
+	-- tile metadata waiting for the late (CAP_CE) pattern capture
+	signal SPR_PEND_X      : unsigned(9 downto 0) := (others => '0');
+	signal SPR_PEND_HF     : std_logic := '0';
+	signal SPR_PEND_PAL    : std_logic_vector(3 downto 0) := (others => '0');
+	signal SPR_PEND_PRIO   : std_logic := '0';
+	signal SPR_PEND_SPR0   : std_logic := '0';
+	signal SPR_PEND_LEFT   : std_logic := '0';
+	signal SPR_PEND_RIGTH  : std_logic := '0';
+	signal SPR_PEND_TOP    : std_logic := '0';
+	signal SPR_PEND_BOTTOM : std_logic := '0';
 	signal SPR_TILE_FRAME    : std_logic_vector(559 downto 0);
 	type bufAddrArray_t is array (0 to 1) of std_logic_vector(8 downto 0);
 	type bufDataArray_t is array (0 to 1) of std_logic_vector(9 downto 0);
@@ -681,9 +705,17 @@ begin
 		end if;
 		if DCK_CE = '1' then
 			SLOT_Q <= SLOT;           -- slot qui vient de se terminer
+			if DMAS_EXEC = '1' and SLOT = CPU then
+				DMAS_CAP <= '1';
+			else
+				DMAS_CAP <= '0';
+			end if;
+			DMAS_CAP_ADDR <= DMAS_SAT_ADDR;
 		end if;
 	end if;
 end process;
+
+	SPR_LATE <= '1' when LATE_CAP and SP64 = '0' else '0';
 
 	--BG
 	process(CLK, RST_N, SLOT, BG_X, OFS_Y, OFS_X, SCREEN, BG_BAT_CC)
@@ -791,7 +823,9 @@ end process;
 	end process;
 	
 	--Sprites
-	DMAS_SAT_WE <= DCK_CE when DMAS_EXEC = '1' and SLOT = CPU else '0'; 
+	DMAS_SAT_WE <= (CAP_CE and DMAS_CAP) when LATE_CAP else
+	               DCK_CE when DMAS_EXEC = '1' and SLOT = CPU else '0';
+	SAT_WR_ADDR <= DMAS_CAP_ADDR when LATE_CAP else DMAS_SAT_ADDR;
 	SAT_ADDR <= std_logic_vector(SPR_EVAL_X) when CLR_WE = '0' else std_logic_vector(CLR_A);
 	
 --SAT : entity work.dpram generic map (8,16)
@@ -810,7 +844,7 @@ SAT : entity work.dpram_ip_8x16
 port map(
 	clock		=> CLK,
 	data_a	=> RAM_DI,
-	address_a=> DMAS_SAT_ADDR,
+	address_a=> SAT_WR_ADDR,
 	wren_a	=> DMAS_SAT_WE,
 	address_b=> SAT_ADDR,
 	data_b   => (others => '0'),
@@ -884,6 +918,8 @@ port map(
 			SPR_TILE_PRIO <= '0';
 			SPR_TILE_SPR0 <= '0';
 			SPR_TILE_SAVE <= '0';
+			SPR_CAP_SLOT <= NOP;
+			SPR_CAP_TILE <= '0';
 			IRQ_OVF <= '0';
 		elsif rising_edge(CLK) then
 			SPR_TILE_SAVE <= '0';
@@ -969,20 +1005,70 @@ port map(
 				end if; 
 			end if;
 
+			if SPR_LATE = '1' and CAP_CE = '1' then
+				-- data of the slot that ended on the previous SPR_CE is valid now
+				case SPR_CAP_SLOT is
+					when SG0 => SPR_CH0 <= RAM_DI;
+					when SG1 => SPR_CH1 <= RAM_DI;
+					when SG2 => SPR_CH2 <= RAM_DI;
+					when others => null;
+				end case;
+				if SPR_CAP_TILE = '1' then
+					case SPR_CAP_MODE is
+						when "01" =>
+							SPR_TILE_P0 <= SPR_CH2;
+							SPR_TILE_P1 <= RAM_DI;
+							SPR_TILE_P2 <= (others=>'0');
+							SPR_TILE_P3 <= (others=>'0');
+						when "10" =>
+							SPR_TILE_P0 <= SPR_CH0;
+							SPR_TILE_P1 <= RAM_DI;
+							SPR_TILE_P2 <= (others=>'0');
+							SPR_TILE_P3 <= (others=>'0');
+						when "11" =>
+							SPR_TILE_P0 <= (others=>'0');
+							SPR_TILE_P1 <= (others=>'0');
+							SPR_TILE_P2 <= SPR_CH2;
+							SPR_TILE_P3 <= RAM_DI;
+						when others =>
+							SPR_TILE_P0 <= SPR_CH0;
+							SPR_TILE_P1 <= SPR_CH1;
+							SPR_TILE_P2 <= SPR_CH2;
+							SPR_TILE_P3 <= RAM_DI;
+					end case;
+					SPR_TILE_X <= SPR_PEND_X;
+					SPR_TILE_HF <= SPR_PEND_HF;
+					SPR_TILE_PAL <= SPR_PEND_PAL;
+					SPR_TILE_PRIO <= SPR_PEND_PRIO;
+					SPR_TILE_SPR0 <= SPR_PEND_SPR0;
+					SPR_TILE_LEFT <= SPR_PEND_LEFT;
+					SPR_TILE_RIGTH <= SPR_PEND_RIGTH;
+					SPR_TILE_TOP <= SPR_PEND_TOP;
+					SPR_TILE_BOTTOM <= SPR_PEND_BOTTOM;
+					SPR_TILE_SAVE <= '1';
+				end if;
+			end if;
+
 			if SPR_CE = '1' then
+				SPR_CAP_SLOT <= NOP;
+				SPR_CAP_TILE <= '0';
 				if SPR_FETCH = '1' then
 					if SPR_FETCH_DONE = '0' and SPR_FIND = '1' then
-						case SLOT is
-							when SG0 =>
-								SPR_CH0 <= RAM_DI;
-							when SG1 =>
-								SPR_CH1 <= RAM_DI;
-							when SG2 =>
-								SPR_CH2 <= RAM_DI;
-							when SG3 =>
-								--SPR_CH3 <= RAM_DI;
-							when others => null;
-						end case;
+						if SPR_LATE = '1' then
+							SPR_CAP_SLOT <= SLOT;
+						else
+							case SLOT is
+								when SG0 =>
+									SPR_CH0 <= RAM_DI;
+								when SG1 =>
+									SPR_CH1 <= RAM_DI;
+								when SG2 =>
+									SPR_CH2 <= RAM_DI;
+								when SG3 =>
+									--SPR_CH3 <= RAM_DI;
+								when others => null;
+							end case;
+						end if;
 						
 						if (SM = "01" and SPR.CG = '0' and SLOT = SG1) or SLOT = SG3 then
 							SPR_FETCH_W <= '1';
@@ -996,7 +1082,27 @@ port map(
 								end if; 
 							end if; 
 							
-							if (SM = "01" and SPR.PC(0) = '1') then		-- when it's 4-color mode
+							if SPR_LATE = '1' then
+								SPR_CAP_TILE <= '1';
+								if SM = "01" and SPR.PC(0) = '1' then
+									SPR_CAP_MODE <= "01";
+								elsif SM = "01" and SPR.CG = '0' then
+									SPR_CAP_MODE <= "10";
+								elsif SM = "01" and SPR.CG = '1' then
+									SPR_CAP_MODE <= "11";
+								else
+									SPR_CAP_MODE <= "00";
+								end if;
+								SPR_PEND_X <= unsigned(SPR.X) - 32 + (SPR_FETCH_W&"0000");
+								SPR_PEND_HF <= SPR.HF;
+								SPR_PEND_PAL <= SPR.PAL;
+								SPR_PEND_PRIO <= SPR.PRIO;
+								SPR_PEND_SPR0 <= SPR.SPR0;
+								SPR_PEND_LEFT <= not SPR.CGX or not SPR_FETCH_W;
+								SPR_PEND_RIGTH <= not SPR.CGX or SPR_FETCH_W;
+								SPR_PEND_TOP <= SPR.TOP;
+								SPR_PEND_BOTTOM <= SPR.BOTTOM;
+							elsif (SM = "01" and SPR.PC(0) = '1') then		-- when it's 4-color mode
 																						-- then if bit 0 of SATB sprint pattern address = '1', then switch SG0/SG1 slot to SG2/SG3						
 
 								SPR_TILE_P0 <= SPR_CH2;
@@ -1019,17 +1125,19 @@ port map(
 								SPR_TILE_P2 <= SPR_CH2;
 								SPR_TILE_P3 <= RAM_DI;
 							end if;
-							SPR_TILE_X <= unsigned(SPR.X) - 32 + (SPR_FETCH_W&"0000");
-							SPR_TILE_HF <= SPR.HF;
-							SPR_TILE_PAL <= SPR.PAL;
-							SPR_TILE_PRIO <= SPR.PRIO;
-							SPR_TILE_SPR0 <= SPR.SPR0;
-							SPR_TILE_SAVE <= '1';
-							
-							SPR_TILE_LEFT <= not SPR.CGX or not SPR_FETCH_W;
-							SPR_TILE_RIGTH <= not SPR.CGX or SPR_FETCH_W;
-							SPR_TILE_TOP <= SPR.TOP;
-							SPR_TILE_BOTTOM <= SPR.BOTTOM;
+							if SPR_LATE = '0' then
+								SPR_TILE_X <= unsigned(SPR.X) - 32 + (SPR_FETCH_W&"0000");
+								SPR_TILE_HF <= SPR.HF;
+								SPR_TILE_PAL <= SPR.PAL;
+								SPR_TILE_PRIO <= SPR.PRIO;
+								SPR_TILE_SPR0 <= SPR.SPR0;
+								SPR_TILE_SAVE <= '1';
+								
+								SPR_TILE_LEFT <= not SPR.CGX or not SPR_FETCH_W;
+								SPR_TILE_RIGTH <= not SPR.CGX or SPR_FETCH_W;
+								SPR_TILE_TOP <= SPR.TOP;
+								SPR_TILE_BOTTOM <= SPR.BOTTOM;
+							end if;
 						end if;
 					end if;
 				end if;
@@ -1285,6 +1393,17 @@ port map(
 			BYRH_SET <= '0';
 			VDISP_OLD <= '0';
 		elsif rising_edge(CLK) then
+			if LATE_CAP and CAP_CE = '1' then
+				if DMA_CAP = '1' then
+					DMA_BUF <= RAM_DI;
+				end if;
+				if CPURD_CAP = '1' then
+					VRR <= RAM_DI;
+				end if;
+				DMA_CAP <= '0';
+				CPURD_CAP <= '0';
+			end if;
+
 			if CS_N = '0' and WR_N = '0' and CPU_CE = '1' then
 				case A is
 					when "00" =>
@@ -1418,7 +1537,11 @@ port map(
 						end if;
 					elsif DMA_EXEC = '1' then
 						if DMA_WR = '0' then
-							DMA_BUF <= RAM_DI;
+							if LATE_CAP then
+								DMA_CAP <= '1';
+							else
+								DMA_BUF <= RAM_DI;
+							end if;
 							DMA_WR <= '1';
 						else
 							if DCR_SID = '0' then
@@ -1445,7 +1568,11 @@ port map(
 						CPU_BUSY_CLEAR <= '1';
 					elsif CPURD_EXEC = '1' then
 						CPURD_EXEC <= '0';
-						VRR <= RAM_DI;
+						if LATE_CAP then
+							CPURD_CAP <= '1';
+						else
+							VRR <= RAM_DI;
+						end if;
 						CPU_BUSY_CLEAR <= '1';
 					end if;
 				end if;

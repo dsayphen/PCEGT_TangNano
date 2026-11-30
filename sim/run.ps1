@@ -171,7 +171,7 @@ $gowinPrimSim = if ($env:GOWIN_HOME) {
 } else {
     'G:\Gowin\Gowin_V1.9.11.03_Education_x64\IDE\simlib\gw2a\prim_sim.v'
 }
-foreach ($tb in @('tb_nes_gamepad', 'tb_gb_cart_mapper', 'tb_gbc_core', 'tb_gbc_apu', 'tb_nintendo_video', 'tb_gbc_color_correct', 'tb_nintendo_iosys', 'tb_snes_frame_probe', 'tb_snes_port_diag', 'tb_snes_vram_stream', 'tb_snes_rom_hi', 'tb_snes_video', 'tb_snes_video_stream', 'tb_snes_video_stream_bilinear', 'tb_snes_iosys_memory', 'tb_flash_pio', 'tb_textdisp', 'tb_dvi_video_window', 'tb_rom_source_arb', 'tb_sprite_stream', 'tb_sdram_reload', 'tb_vram_clear', 'tb_arcade_ram', 'tb_rv_uart_diagnostic', 'tb_rv_x22', 'tb_rv_memory_probe')) {
+foreach ($tb in @('tb_nes_gamepad', 'tb_gb_cart_mapper', 'tb_gbc_core', 'tb_gbc_apu', 'tb_nintendo_video', 'tb_gbc_color_correct', 'tb_nintendo_iosys', 'tb_snes_frame_probe', 'tb_snes_port_diag', 'tb_snes_vram_stream', 'tb_snes_rom_hi', 'tb_snes_video', 'tb_snes_video_stream', 'tb_snes_video_stream_bilinear', 'tb_snes_iosys_memory', 'tb_flash_pio', 'tb_textdisp', 'tb_dvi_video_window', 'tb_rom_source_arb', 'tb_sprite_stream', 'tb_sdram_reload', 'tb_vram_clear', 'tb_arcade_ram', 'tb_rom_cache', 'tb_rv_uart_diagnostic', 'tb_rv_x22', 'tb_rv_memory_probe')) {
     if ($tb -eq 'tb_dvi_video_window' -and -not (Test-Path $gowinPrimSim)) {
         Write-Warning 'Gowin GW2A simulation library unavailable; skipping tb_dvi_video_window.'
         continue
@@ -203,6 +203,7 @@ foreach ($tb in @('tb_nes_gamepad', 'tb_gb_cart_mapper', 'tb_gbc_core', 'tb_gbc_
         'tb_sdram_reload'   { @('sim/tb_sdram_reload.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
         'tb_vram_clear' { @('sim/tb_vram_clear.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
         'tb_arcade_ram' { @('sim/tb_arcade_ram.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
+        'tb_rom_cache'  { @('sim/tb_rom_cache.v', 'sim/sdram_model.v', 'rtl/tang/pce_sdram_ctrl_3ch.v') }
     }
     $flags = @('-g2005-sv')
     if ($tb -eq 'tb_gb_cart_mapper') { $flags = @('-g2012', '-s', $tb) }
@@ -232,8 +233,22 @@ if ($ghdl) {
     if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -notmatch 'tb_vce_frame_timing PASSED') {
         $fails += 'tb_vce_frame_timing'
     }
+
+    # Differential VDC test (several minutes): SDRAM-latency VDC vs BSRAM reference.
+    $vdcWork = Join-Path $env:TEMP 'pce_vdc_late_capture'
+    New-Item -ItemType Directory -Force $vdcWork | Out-Null
+    $vdcFlags = @('--std=08', '-fsynopsys', '-frelaxed', "--workdir=$vdcWork")
+    & $ghdl.Source -a @vdcFlags rtl/pce/mem_init_pkg.vhd rtl/pce/dpram.vhd sim/gowin_dp_sim.vhd `
+        rtl/pce/dpram_ip.vhd rtl/pce/dpram_ip_9x10.vhd rtl/pce/huc6260.vhd rtl/pce/huc6270.vhd `
+        sim/tb_vdc_late_capture.vhd
+    if ($LASTEXITCODE) { throw 'GHDL compilation failed for tb_vdc_late_capture' }
+    $out = & $ghdl.Source -r @vdcFlags tb_vdc_late_capture --assert-level=error --ieee-asserts=disable
+    $out | Write-Host
+    if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -notmatch 'tb_vdc_late_capture PASSED') {
+        $fails += 'tb_vdc_late_capture'
+    }
 } else {
-    Write-Warning 'GHDL unavailable; skipping tb_vce_frame_timing.'
+    Write-Warning 'GHDL unavailable; skipping tb_vce_frame_timing and tb_vdc_late_capture.'
 }
 
 if ($fails.Count) {

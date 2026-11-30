@@ -184,13 +184,38 @@ reg  [7:0]  wr_data;
 reg         rom_pending;
 reg  [22:0] rom_addr_r;
 reg  [7:0]  rom_do_r;
-reg         cache_valid;
-reg  [21:0] cache_tag;
-reg  [15:0] cache_data;
 
-wire cache_hit = cache_valid && cache_tag == rom_addr_eff[22:1];
-wire [7:0] cache_byte = rom_addr_eff[0] ?
-                        cache_data[15:8] : cache_data[7:0];
+// HuCard read cache: ROM_LINES direct-mapped lines of one 32-bit SDRAM word
+// (the host read returns all 32 bits). The previous single 16-bit word made
+// every second sequential opcode byte a miss of ~9 CPU wait clocks; with a
+// whole word per fill plus a next-line prefetch issued on idle host slots,
+// straight-line code and table reads run almost wait-free.
+localparam ROM_IDX_W = 3;
+localparam ROM_LINES = 1 << ROM_IDX_W;
+localparam ROM_TAG_W = 21 - ROM_IDX_W;
+wire [31:0] host_dout32;
+reg  [ROM_LINES-1:0] rc_valid;
+reg  [ROM_TAG_W-1:0] rc_tag  [0:ROM_LINES-1];
+reg  [31:0]          rc_data [0:ROM_LINES-1];
+
+wire [20:0] rom_line     = rom_addr_eff[22:2];
+wire [ROM_IDX_W-1:0] rom_idx = rom_line[ROM_IDX_W-1:0];
+wire [31:0] rom_word     = rc_data[rom_idx];
+wire cache_hit = rc_valid[rom_idx] && rc_tag[rom_idx] == rom_line[20:ROM_IDX_W];
+wire [7:0] cache_byte    = rom_word >> {rom_addr_eff[1:0], 3'b000};
+
+// pending demand read: the line may have been filled meanwhile (prefetch)
+wire [20:0] pend_line    = rom_addr_r[22:2];
+wire [ROM_IDX_W-1:0] pend_idx = pend_line[ROM_IDX_W-1:0];
+wire [31:0] pend_word    = rc_data[pend_idx];
+wire pend_hit = rc_valid[pend_idx] && rc_tag[pend_idx] == pend_line[20:ROM_IDX_W];
+
+reg  [20:0] fill_line;    // line address of the read in flight
+reg         fill_kill;    // a reload started while it was in flight
+reg  [20:0] pf_line;      // next line to prefetch
+reg         pf_want;
+wire [ROM_IDX_W-1:0] pf_idx = pf_line[ROM_IDX_W-1:0];
+wire pf_present = rc_valid[pf_idx] && rc_tag[pf_idx] == pf_line[20:ROM_IDX_W];
 
 assign rom_do  = rom_do_r;
 assign rom_rdy = ~rom_pending;
@@ -212,9 +237,11 @@ always @(posedge clk) begin
         rom_pending   <= 1'b0;
         rom_addr_r    <= 23'h7fffff;
         rom_do_r      <= 8'hff;
-        cache_valid   <= 1'b0;
-        cache_tag     <= 22'd0;
-        cache_data    <= 16'd0;
+        rc_valid      <= {ROM_LINES{1'b0}};
+        fill_line     <= 21'd0;
+        fill_kill     <= 1'b0;
+        pf_line       <= 21'd0;
+        pf_want       <= 1'b0;
         init_done     <= 1'b0;
     end else begin
         host_ack_sync <= {host_ack_sync[0], host_ack};
@@ -227,7 +254,7 @@ always @(posedge clk) begin
         end
 
         // A reload in progress invalidates everything the ROM read path
-        // knows about. Clearing cache_valid alone is not enough: rom_addr_r
+        // knows about. Clearing the cache alone is not enough: rom_addr_r
         // is only reset to its sentinel at power-on, so if the very first
         // address the CPU fetches after the reloaded game's reset happens to
         // equal the last address read by the *previous* game (very likely
@@ -238,11 +265,14 @@ always @(posedge clk) begin
         // issuing a fresh SDRAM read. Forcing rom_addr_r back to its
         // impossible sentinel (and dropping any pending request left over
         // from the previous game) guarantees the first post-reload access
-        // always misses and re-fetches.
+        // always misses and re-fetches. A read in flight during the reload
+        // never becomes a valid line (fill_kill).
         if (ld_active) begin
-            cache_valid <= 1'b0;
+            rc_valid    <= {ROM_LINES{1'b0}};
             rom_addr_r  <= 23'h7fffff;
             rom_pending <= 1'b0;
+            pf_want     <= 1'b0;
+            fill_kill   <= 1'b1;
         end
 
         if (rom_rd_q && !rom_pending && rom_addr_r != rom_addr_eff) begin
@@ -251,17 +281,27 @@ always @(posedge clk) begin
                 rom_do_r <= cache_byte;
             else
                 rom_pending <= 1'b1;
+            if (!ld_active) begin
+                pf_line <= rom_line + 21'd1;
+                pf_want <= 1'b1;
+            end
+        end else if (rom_pending && pend_hit) begin
+            // filled meanwhile by a prefetch
+            rom_do_r    <= pend_word >> {rom_addr_r[1:0], 3'b000};
+            rom_pending <= 1'b0;
+        end else if (pf_want && pf_present) begin
+            pf_want <= 1'b0;
         end
 
         if (host_ack_sync[1] != host_ack_seen) begin
             host_ack_seen <= host_ack_sync[1];
             if (host_kind == HOST_ROM) begin
-                cache_valid <= 1'b1;
-                cache_tag   <= rom_addr_r[22:1];
-                cache_data  <= host_dout;
-                rom_do_r    <= rom_addr_r[0] ? host_dout[15:8] :
-                                                  host_dout[7:0];
-                rom_pending <= 1'b0;
+                if (!fill_kill && !ld_active)
+                    rc_valid[fill_line[ROM_IDX_W-1:0]] <= 1'b1;
+                if (rom_pending && pend_line == fill_line && !fill_kill) begin
+                    rom_do_r    <= host_dout32 >> {rom_addr_r[1:0], 3'b000};
+                    rom_pending <= 1'b0;
+                end
             end
             host_kind <= HOST_NONE;
         end
@@ -275,8 +315,21 @@ always @(posedge clk) begin
                 host_kind  <= HOST_LOADER;
                 host_req   <= ~host_req;
                 wr_pending <= 1'b0;
-            end else if (rom_pending && host_kind == HOST_NONE) begin
-                host_addr <= {rom_addr_r[22:1], 1'b0};
+            end else if (host_kind == HOST_NONE &&
+                         ((rom_pending && !pend_hit) ||
+                          (pf_want && !pf_present && !ld_active))) begin
+                // demand miss first, otherwise prefetch the next line
+                if (rom_pending && !pend_hit) begin
+                    fill_line <= pend_line;
+                    host_addr <= {pend_line, 2'b00};
+                    rc_valid[pend_idx] <= 1'b0;
+                end else begin
+                    fill_line <= pf_line;
+                    host_addr <= {pf_line, 2'b00};
+                    rc_valid[pf_idx] <= 1'b0;
+                    pf_want   <= 1'b0;
+                end
+                fill_kill <= ld_active;
                 host_din  <= 16'd0;
                 host_ds   <= 2'b11;
                 host_we   <= 1'b0;
@@ -284,6 +337,13 @@ always @(posedge clk) begin
                 host_req  <= ~host_req;
             end
         end
+    end
+end
+// line storage (no reset: guarded by rc_valid)
+always @(posedge clk) begin
+    if (host_ack_sync[1] != host_ack_seen && host_kind == HOST_ROM) begin
+        rc_tag[fill_line[ROM_IDX_W-1:0]]  <= fill_line[20:ROM_IDX_W];
+        rc_data[fill_line[ROM_IDX_W-1:0]] <= host_dout32;
     end
 end
 
@@ -623,19 +683,24 @@ end
 // -------------------------------------------------------------------------
 // VDC0 bridge. The VDC changes its memory slot on clkref; the request remains
 // stable until the bank-3 slot accepts it. Address bit 15 is outside the
-// physical 32K-word VRAM and reads as zero.
+// physical 32K-word VRAM and reads as zero: such reads are still issued (as a
+// read of addr[14:0]) with a zero flag that travels with the request, so the
+// zero lands exactly in the slot that asked for it. Masking the output with
+// the *current* VDC address instead zeroed (or failed to zero) the data of
+// the neighbouring slot, since the VDC captures after it has moved on.
 // -------------------------------------------------------------------------
 reg         vram_req;
 wire        vram_ack;
 reg  [14:0] vram_addr_r;
 reg  [15:0] vram_din_r;
 reg         vram_we_r;
+reg         vram_zero_r;
 wire [15:0] vram_dout_mem;
 reg  [15:0] vram_addr_seen;
 reg         vram_rd_d;
 reg         vram_we_d;
 
-assign vram_dout = vram_addr[15] ? 16'd0 : vram_dout_mem;
+assign vram_dout = vram_dout_mem;
 
 // The bridges run in the clk_sys domain (same clock as the VDC): the raw VDC
 // outputs (RAM_A/RD/WE go through the BG address adders and slot decode) need
@@ -649,6 +714,7 @@ always @(posedge clk) begin
         vram_addr_r    <= 15'd0;
         vram_din_r     <= 16'd0;
         vram_we_r      <= 1'b0;
+        vram_zero_r    <= 1'b0;
         vram_addr_seen <= 16'hffff;
         vram_rd_d      <= 1'b0;
         vram_we_d      <= 1'b0;
@@ -656,12 +722,13 @@ always @(posedge clk) begin
         vram_rd_d <= vram_rd;
         vram_we_d <= vram_we;
 
-        if (!vram_addr[15] &&
+        if (!(vram_we && vram_addr[15]) &&
             ((vram_we && (!vram_we_d || vram_addr != vram_addr_seen)) ||
              (vram_rd && (!vram_rd_d || vram_addr != vram_addr_seen)))) begin
             vram_addr_r    <= vram_addr[14:0];
             vram_din_r     <= vram_din;
             vram_we_r      <= vram_we;
+            vram_zero_r    <= vram_addr[15];
             vram_addr_seen <= vram_addr;
             vram_req       <= ~vram_req;
         end
@@ -673,12 +740,13 @@ wire        vram1_ack;
 reg  [14:0] vram1_addr_r;
 reg  [15:0] vram1_din_r;
 reg         vram1_we_r;
+reg         vram1_zero_r;
 wire [15:0] vram1_dout_mem;
 reg  [15:0] vram1_addr_seen;
 reg         vram1_rd_d;
 reg         vram1_we_d;
 
-assign vram1_dout = vram1_addr[15] ? 16'd0 : vram1_dout_mem;
+assign vram1_dout = vram1_dout_mem;
 
 always @(posedge clk) begin
     if (!resetn) begin
@@ -686,6 +754,7 @@ always @(posedge clk) begin
         vram1_addr_r    <= 15'd0;
         vram1_din_r     <= 16'd0;
         vram1_we_r      <= 1'b0;
+        vram1_zero_r    <= 1'b0;
         vram1_addr_seen <= 16'hffff;
         vram1_rd_d      <= 1'b0;
         vram1_we_d      <= 1'b0;
@@ -693,12 +762,13 @@ always @(posedge clk) begin
         vram1_rd_d <= vram1_rd;
         vram1_we_d <= vram1_we;
 
-        if (!vram1_addr[15] &&
+        if (!(vram1_we && vram1_addr[15]) &&
             ((vram1_we && (!vram1_we_d || vram1_addr != vram1_addr_seen)) ||
              (vram1_rd && (!vram1_rd_d || vram1_addr != vram1_addr_seen)))) begin
             vram1_addr_r    <= vram1_addr[14:0];
             vram1_din_r     <= vram1_din;
             vram1_we_r      <= vram1_we;
+            vram1_zero_r    <= vram1_addr[15];
             vram1_addr_seen <= vram1_addr;
             vram1_req       <= ~vram1_req;
         end
@@ -745,6 +815,7 @@ pce_sdram_interleaved #(
     .host_din(host_din),
     .host_ds(host_ds),
     .host_dout(host_dout),
+    .host_dout32(host_dout32),
     .host_req(host_req),
     .host_ack(host_ack),
     .host_we(host_we),
@@ -761,6 +832,7 @@ pce_sdram_interleaved #(
     .vram_req(vram_req),
     .vram_ack(vram_ack),
     .vram_we(vram_we_r),
+    .vram_zero(vram_zero_r),
     .vram_active(vram_act_r),
     .vram1_addr(vram1_addr_r),
     .vram1_din(vram1_din_r),
@@ -768,6 +840,7 @@ pce_sdram_interleaved #(
     .vram1_req(vram1_req),
     .vram1_ack(vram1_ack),
     .vram1_we(vram1_we_r),
+    .vram1_zero(vram1_zero_r),
     .vram1_active(vram1_act_r),
     .init_done(init_done_mem),
     .scheduler_dbg(scheduler_dbg_mem),
@@ -808,6 +881,7 @@ module pce_sdram_interleaved #(
     input  wire [15:0] host_din,
     input  wire [1:0]  host_ds,
     output reg  [15:0] host_dout,
+    output reg  [31:0] host_dout32,
     input  wire        host_req,
     output reg         host_ack,
     input  wire        host_we,
@@ -826,6 +900,7 @@ module pce_sdram_interleaved #(
     input  wire        vram_req,
     output reg         vram_ack,
     input  wire        vram_we,
+    input  wire        vram_zero,
     input  wire        vram_active,
 
     input  wire [14:0] vram1_addr,
@@ -834,6 +909,7 @@ module pce_sdram_interleaved #(
     input  wire        vram1_req,
     output reg         vram1_ack,
     input  wire        vram1_we,
+    input  wire        vram1_zero,
     input  wire        vram1_active,
     output wire [7:0]  refresh_gap_max_o,
     output wire [15:0] scheduler_dbg,
@@ -894,6 +970,8 @@ wire       in_reset_window = rw_sync[1];
 // a vblank-gated burst. 64ms/8192 rows -> ~7.8us between refreshes.
 reg [22:0] addr_latch [0:2];
 reg [15:0] din_latch  [0:2];
+reg        vram_zero_latch;
+reg        vram1_zero_latch;
 reg [1:0]  ds_latch   [0:2];
 reg [31:0] rv_din_latch;
 reg [3:0]  rv_ds_latch;
@@ -993,6 +1071,7 @@ always @(posedge clk) begin
         vram_ack      <= 1'b0;
         vram1_ack     <= 1'b0;
         host_dout     <= 16'd0;
+        host_dout32   <= 32'd0;
         rv_dout       <= 32'd0;
         vram_dout     <= 16'd0;
         vram1_dout    <= 16'd0;
@@ -1102,9 +1181,11 @@ always @(posedge clk) begin
             // Complete the host read from its cycle-5 CAS.
             if (cycle == 3'd0) begin
                 if (active[0] && host_cas_done) begin
-                    if (oe_latch[0])
+                    if (oe_latch[0]) begin
                         host_dout <= addr_latch[0][1] ?
                                      dq_in[31:16] : dq_in[15:0];
+                        host_dout32 <= dq_in;
+                    end
                     host_ack <= host_req;
                     active[0] <= 1'b0;
                     host_cas_done <= 1'b0;
@@ -1129,6 +1210,7 @@ always @(posedge clk) begin
                     channel1_req_latch <= vram1_req;
                     addr_latch[1]   <= {VDC1_BANK, 5'b11111, vram1_addr, 1'b0};
                     din_latch[1]    <= vram1_din;
+                    vram1_zero_latch <= vram1_zero;
                     ds_latch[1]     <= 2'b11;
                     we_latch[1]     <= vram1_we;
                     oe_latch[1]     <= !vram1_we;
@@ -1165,6 +1247,7 @@ always @(posedge clk) begin
                 if (vram_req != vram_ack && slot_first) begin
                     addr_latch[2] <= {7'b1111111, vram_addr, 1'b0};
                     din_latch[2]  <= vram_din;
+                    vram_zero_latch <= vram_zero;
                     ds_latch[2]   <= 2'b11;
                     we_latch[2]   <= vram_we;
                     oe_latch[2]   <= !vram_we;
@@ -1275,7 +1358,8 @@ always @(posedge clk) begin
                     rv_ack <= (FIXED_READ_CAPTURE != 0) ? channel1_req_latch : rv_req;
                 end else begin
                     if (oe_latch[1])
-                        vram1_dout <= addr_latch[1][1] ?
+                        vram1_dout <= vram1_zero_latch ? 16'd0 :
+                                      addr_latch[1][1] ?
                                       dq_in[31:16] : dq_in[15:0];
                     else
                         vram1_dout <= din_latch[1];
@@ -1287,7 +1371,8 @@ always @(posedge clk) begin
             if (active[2] && ((FIXED_READ_CAPTURE != 0) ?
                 vram_capture_delay == 2'd1 : cycle == 3'd7)) begin
                 if (oe_latch[2])
-                    vram_dout <= addr_latch[2][1] ?
+                    vram_dout <= vram_zero_latch ? 16'd0 :
+                                 addr_latch[2][1] ?
                                  dq_in[31:16] : dq_in[15:0];
                 else
                     vram_dout <= din_latch[2];
