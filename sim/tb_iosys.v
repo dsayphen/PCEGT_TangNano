@@ -135,6 +135,8 @@ iosys #(
     .osd_active (osd_active),
 
     .joy1       (12'h0a5),
+    .pad_button (1'b0),
+    .pad_type   (),
 
     .ld_wr      (ld_wr),
     .ld_addr    (ld_addr),

@@ -126,7 +126,8 @@
 #define OSD_ROWS 20
 
 // ---------------------------------------------------------------------------
-// SNES pad bits, as delivered by rtl/tang/snes_gamepad.v
+// SNES pad bits, as delivered by rtl/tang/dual_gamepad.v (the PC Engine GT
+// pad is reported in the same order: I = A, II = B, Run = Start)
 // ---------------------------------------------------------------------------
 #define JOY_B      0x001
 #define JOY_Y      0x002
@@ -143,6 +144,11 @@
 
 // the combination that brings the menu back over a running game
 #define JOY_MENU   (JOY_SELECT | JOY_START)
+
+// reg_joystick bits above the pad buttons (not returned by joy_raw()).
+// Writing bit 0 selects the controller protocol on the pad pins.
+#define JOY_S2_BUTTON  (1u << 12)   // on-board S2, 1 = pressed
+#define JOY_PCE_PAD    (1u << 13)   // 0 = SNES pad, 1 = PC Engine GT pad
 
 #define DEBUG(...) uart_printf(__VA_ARGS__)
 
@@ -181,7 +187,9 @@ static inline uint32_t time_millis(void) {
 uint32_t joy_raw(void);
 // Debounced / auto-repeating edge reader.  Returns the bits that have just
 // become active since the previous call, including auto-repeat for the d-pad.
+// Also watches S2 and calls controller_toggle() (settings.c) on a press.
 uint32_t joy_edge(void);
+void controller_toggle(void);
 
 // ---- SD card (spi_sd.c) ---------------------------------------------------
 int     sd_init(void);

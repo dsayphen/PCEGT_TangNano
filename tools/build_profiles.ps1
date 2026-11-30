@@ -9,6 +9,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Profile -eq 'sgx_gpio26_input') {
+    throw 'GPIO26 is PC Engine GT pad D1; use sgx_gpio29_input for reload diagnostics.'
+}
 if ($SnesSdramPhase180 -and $Profile -ne 'snes') {
     throw '-SnesSdramPhase180 is a diagnostic option for -Profile snes only.'
 }

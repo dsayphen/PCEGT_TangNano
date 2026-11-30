@@ -15,7 +15,7 @@ the board's speaker/headphone output or HDMI.
 ```
 microSD -> PicoRV32 + OSD -> SDRAM (HuCard / System Card, CD/ADPCM RAM)
 USB-UART -----------------> SDRAM (fallback HuCard loader)
-SNES pad -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
+SNES or PC Engine GT pad -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
            PSG + CDDA + ADPCM -> I2S -> board audio output
 ```
 
@@ -30,7 +30,7 @@ SNES pad -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
 | 8 KiB work RAM, dual 64 KiB VRAMs, palette RAM | yes; VRAMs in SDRAM, work/palette RAM in block RAM |
 | Video output | 640x480-class HDMI/DVI, genlocked line doubler |
 | Audio | PSG/CDDA/ADPCM; onboard speaker or HDMI audio |
-| Controller | one SNES-style pad, 2/6-button modes; S1 resets the console |
+| Controller | one SNES-style or PC Engine GT pad, 2/6-button modes; S1 resets the console, S2 switches the pad type |
 | ROM loading | microSD browser; USB-UART fallback, see section 4 |
 | CD-ROM² / Super CD | experimental CUE/BIN, System Card, CDDA, SCSI data and ADPCM |
 | Arcade Card | available in CD mode |
@@ -111,7 +111,8 @@ ground. A tested setup connects TP1 to GPIO29 and pulls GPIO29 up to 3.3 V
 through a 110 kOhm resistor. The firmware requests a three-second reload pulse
 after a core copy has completed and been verified. At `Core ready`, press A to
 reload; otherwise use TP1 or power-cycle the board. Never trigger reload or
-power off during flash programming. Do not connect TP1 to GPIO26.
+power off during flash programming. Do not connect TP1 to GPIO26: it is the
+PC Engine GT pad D1 input.
 
 Build the firmware, cores and flash images with:
 
@@ -183,15 +184,17 @@ image with an external programmer.
 | --- | --- | --- |
 | 27 MHz clock | 4 | |
 | `s1` (button) | 88 | **reset** the console |
+| `s2` (button) | 87 | switch the pad type, SNES <-> PC Engine GT |
 | `uart_rx` | 70 | from the on-board BL616 USB-serial bridge |
 | `uart_tx` | 69 | firmware messages at 115200 baud (PCE profiles) |
 | `led[1:0]` | 16,15 | status, active low |
 | HDMI TMDS clk ± | 33 / 34 | |
 | HDMI TMDS d0/d1/d2 ± | 35/36, 37/38, 39/40 | |
 | `pa_en`, `hp_din`, `hp_ws`, `hp_bck` | 51, 54, 55, 56 | on-board I2S amplifier |
-| `pad_clk` | 27 | SNES pad CLOCK |
-| `pad_latch` | 28 | SNES pad LATCH |
-| `pad_data` | 25 | SNES pad DATA (pulled up on chip) |
+| `pad_clk` | 27 | SNES pad CLOCK / GT pad SEL |
+| `pad_latch` | 28 | SNES pad LATCH / GT pad CLR |
+| `pad_data[0]` | 25 | SNES pad DATA / GT pad D0 (pulled up on chip) |
+| `pad_data[3:1]` | 31, 30, 26 | GT pad D3, D2, D1 (pulled up on chip) |
 
 ### LEDs
 
@@ -202,31 +205,45 @@ image with an external programmer.
 
 ### Game pad
 
-A **SNES controller** is wired to three GPIO pins (3.3 V only — do not feed the
-pad 5 V and then drive DATA back into the FPGA):
+One pad is connected at a time, either a **SNES controller** or a **PC Engine
+GT pad**, on the same GPIO pins (3.3 V only — do not feed the pad 5 V and then
+drive its outputs back into the FPGA):
 
 ```
-   pad VCC   ->  3V3
-   pad GND   ->  GND
-   pad CLOCK ->  pin 27
-   pad LATCH ->  pin 28
-   pad DATA  ->  pin 25
+   SNES pad                     PC Engine GT pad
+   pad VCC   ->  3V3            VCC ->  3V3
+   pad GND   ->  GND            GND ->  GND
+   pad CLOCK ->  pin 27         SEL ->  pin 27
+   pad LATCH ->  pin 28         CLR ->  pin 28
+   pad DATA  ->  pin 25         D0  ->  pin 25   D1 -> pin 26
+                                D2  ->  pin 30   D3 -> pin 31
 ```
+
+Board button **S2** switches between the two pad types; the OSD briefly shows
+`Controller: SNES` or `Controller: PC Engine`. The choice is saved as
+`controller=snes` or `controller=pce` in `/config/system.cfg`, shared by every
+core, so it is restored after a core switch or a power cycle. The default is
+SNES.
 
 Mapping:
 
-| SNES | PC Engine |
-| --- | --- |
-| D-pad | D-pad |
-| A or X | button I |
-| B or Y | button II |
-| Select | SELECT |
-| Start | RUN |
+| SNES | PC Engine GT | PC Engine |
+| --- | --- | --- |
+| D-pad | D-pad | D-pad |
+| A or X | I | button I |
+| B or Y | II | button II |
+| Select | Select | SELECT |
+| Start | Run | RUN |
+
+The firmware menus treat GT I/II/Run as SNES A/B/Start. On the other cores,
+GT I/II act as NES/Game Boy A/B, SNES A/B, Sega 8-bit buttons 2/1 and
+Mega Drive C/B (Mega Drive A, X/Y/Z and the 6-button PC Engine modes need the
+SNES pad).
 
 Board button **S1** resets the console (the loaded ROM stays in SDRAM).
 
-If no pad is connected, DATA idles high and no button is reported; the console
-can still be reset with S1.
+If no pad is connected, the data inputs idle high and no button is reported;
+the console can still be reset with S1.
 
 In the firmware browser, Up/Down select a file, Left/Right change pages, A
 opens a directory or loads a `.pce`, `.sgx` or `.cue`, and B goes to the parent
@@ -249,7 +266,8 @@ The game's own RUN/Start button does not pause CD music on its own.
 The filename extension, not a header guess, selects the machine: `.sms` boots
 Master System; `.gg` boots Game Gear with its 12-bit palette and centered
 160x144 LCD window. Extensions are case-insensitive. On the SNES pad, B/Y
-is button 1, A/X is button 2, and Start is SMS Pause or Game Gear Start.
+is button 1, A/X is button 2 (GT pad: II and I), and Start/Run is SMS Pause
+or Game Gear Start.
 Select+Start opens the firmware menu. NTSC only; cartridge RAM and EEPROM
 are volatile. The firmware picks the cartridge board (Sega, Codemasters,
 Korean, multi-carts, EEPROM and the other 20 boards) from the image's CRC32,

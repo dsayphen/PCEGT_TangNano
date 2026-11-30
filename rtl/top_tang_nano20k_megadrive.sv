@@ -16,7 +16,7 @@ module top_tang_nano20k_megadrive (
     output wire tmds_clk_p, tmds_clk_n,
     output wire [2:0] tmds_d_p, tmds_d_n,
     output wire pa_en, hp_bck, hp_ws, hp_din, pad_clk, pad_latch,
-    input wire pad_data
+    input wire [3:0] pad_data
 );
     wire mclk, clk_sdram, clk_z80, clk_pixel, clk_serial, locked, video_locked;
     megadrive_pll clocks (.*,.clkin(sys_clk));
@@ -41,9 +41,9 @@ module top_tang_nano20k_megadrive (
         button2 <= {button2[1:0], s2};
     end
     wire [11:0] buttons;
-    wire [11:0] joy1 = buttons | {9'b0, button2[2], 2'b0};
-    snes_gamepad #(.TICK_DIV(324)) pad (
-        .clk(mclk), .resetn(resetn), .pad_clk(pad_clk),
+    wire pad_type;
+    dual_gamepad #(.TICK_DIV(324), .CLOCK_HZ(53_740_385)) pad (
+        .clk(mclk), .resetn(resetn), .pce_mode(pad_type), .pad_clk(pad_clk),
         .pad_latch(pad_latch), .pad_data(pad_data), .buttons(buttons)
     );
     wire reconfig_pin_high, reconfig_pull_low;
@@ -63,7 +63,8 @@ module top_tang_nano20k_megadrive (
     megadrive_menu_probe #(.FREQ(53_740_385)) core (
         .mclk(mclk), .clk_z80(clk_z80), .clk_sdram(clk_sdram), .reset_n(resetn),
         .clk_pix(clk_pixel), .pix_resetn(pix_reset[2]), .button_reset(button1[2]),
-        .joy1(joy1), .joy2(12'b0), .osd_x(osd_x), .osd_y(osd_y), .osd_de(osd_de),
+        .joy1(buttons), .joy2(12'b0), .pad_button(button2[2]), .pad_type(pad_type),
+        .osd_x(osd_x), .osd_y(osd_y), .osd_de(osd_de),
         .osd_on(osd_on), .osd_text(osd_text), .osd_active(osd_active), .osd_rgb(osd_rgb),
         .reconfig_pin_high(reconfig_pin_high), .reconfig_pull_low(reconfig_pull_low),
         .flash_spi_miso(flash_spi_miso), .uart_rx(uart_rx), .sd_miso(sd_dat0),

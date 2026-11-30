@@ -102,7 +102,7 @@ top_tang_nano20k_snes #(
     .SNES_VIDEO_RAM_LAYOUT(VIDEO_RAM_LAYOUT),
     .SNES_WRAM_WAIT(WRAM_WAIT)
 ) dut (
-    .sys_clk(clk_mem), .s1(1'b0), .s2(1'b0), .uart_rx(1'b1), .pad_data(1'b1), .sd_dat0(1'b1),
+    .sys_clk(clk_mem), .s1(1'b0), .s2(1'b0), .uart_rx(1'b1), .pad_data(4'hf), .sd_dat0(1'b1),
     .IO_sdram_dq(dq), .O_sdram_addr(sdram_addr), .O_sdram_ba(sdram_bank), .O_sdram_dqm(sdram_mask),
     .O_sdram_cs_n(sdram_cs_n), .O_sdram_ras_n(sdram_ras_n), .O_sdram_cas_n(sdram_cas_n),
     .O_sdram_wen_n(sdram_we_n), .O_sdram_cke(sdram_cke)

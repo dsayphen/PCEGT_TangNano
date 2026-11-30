@@ -27,6 +27,7 @@ extern int audio_cdda_enabled;
 extern int audio_adpcm_enabled;
 extern int audio_paused;
 extern int console_region;
+extern int controller_pce;
 
 void game_pad_mode_load(const char *game_name);
 void game_pad_mode_save(const char *game_name);

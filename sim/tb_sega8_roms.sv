@@ -8,7 +8,7 @@ module tb_sega8_roms;
     wire [3:0] dqm;
     wire sdclk, cke, cs, ras, cas, we;
     top_tang_nano20k_sega8 dut (
-        .sys_clk(clk), .s1(1'b0), .s2(1'b0), .pad_data(1'b1),
+        .sys_clk(clk), .s1(1'b0), .s2(1'b0), .pad_data(4'hf),
         .uart_rx(1'b1), .flash_spi_miso(1'b1), .sd_dat0(1'b1),
         .O_sdram_clk(sdclk), .O_sdram_cke(cke), .O_sdram_cs_n(cs),
         .O_sdram_cas_n(cas), .O_sdram_ras_n(ras), .O_sdram_wen_n(we),

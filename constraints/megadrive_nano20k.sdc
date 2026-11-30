@@ -6,7 +6,7 @@ create_generated_clock -name clk_sdram -source [get_pins {clocks/main/CLKOUT}] -
 create_generated_clock -name clk_serial -source [get_ports {sys_clk}] -multiply_by 23 -divide_by 4 [get_pins {clocks/video/CLKOUT}]
 create_generated_clock -name clk_pixel -source [get_pins {clocks/video/CLKOUT}] -divide_by 5 [get_pins {clocks/pixels/CLKOUT}]
 set_clock_groups -asynchronous -group [get_clocks {sys_clk}] -group [get_clocks {mclk clk_z80 clk_sdram}] -group [get_clocks {clk_serial clk_pixel}]
-set_false_path -from [get_ports {s1 s2 uart_rx pad_data fpga_reconfig_n}]
+set_false_path -from [get_ports {s1 s2 uart_rx pad_data[*] fpga_reconfig_n}]
 // Conservative external budgets; verify against the fitted SDRAM's AC table.
 set_input_delay -clock clk_sdram -max 5.5 [get_ports {IO_sdram_dq[*]}]
 set_input_delay -clock clk_sdram -min 1.5 [get_ports {IO_sdram_dq[*]}]

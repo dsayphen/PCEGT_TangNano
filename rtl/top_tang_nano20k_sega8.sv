@@ -1,5 +1,6 @@
 module top_tang_nano20k_sega8 (
-    input wire sys_clk, s1, s2, uart_rx, sd_dat0, flash_spi_miso, pad_data,
+    input wire sys_clk, s1, s2, uart_rx, sd_dat0, flash_spi_miso,
+    input wire [3:0] pad_data,
     inout wire fpga_reconfig_n,
     output wire uart_tx, sd_clk, sd_cmd, sd_dat1, sd_dat2, sd_dat3,
     output wire flash_spi_cs_n, flash_spi_mosi, flash_spi_clk, flash_spi_wp_n, flash_spi_hold_n,
@@ -33,7 +34,11 @@ module top_tang_nano20k_sega8 (
         button2 <= {button2[1:0], s2};
     end
     wire [11:0] buttons;
-    snes_gamepad #(.TICK_DIV(162)) pad (.clk(mclk), .*);
+    wire pad_type;
+    dual_gamepad #(.TICK_DIV(162), .CLOCK_HZ(FREQ)) pad (
+        .clk(mclk), .resetn(resetn), .pce_mode(pad_type), .pad_clk(pad_clk),
+        .pad_latch(pad_latch), .pad_data(pad_data), .buttons(buttons)
+    );
     wire reconfig_pin_high, reconfig_pull_low;
     IOBUF reload (.I(1'b0), .OEN(~reconfig_pull_low), .O(reconfig_pin_high), .IO(fpga_reconfig_n));
     wire [10:0] osd_x;
@@ -52,7 +57,8 @@ module top_tang_nano20k_sega8 (
     iosys #(.FREQ(FREQ), .CORE_ID(16'd7), .ROM_CLEAR_ENABLE(0), .OSD_RAM_STYLE("block_ram"),
             .OSD_CHARACTER_BITS(7), .RECONFIG_ENABLE(1), .UART_ENABLE(0)) menu (
         .clk(mclk), .resetn(resetn && init_done), .clk_pix(clk_pixel), .pix_resetn(pix_reset[2]),
-        .joy1(buttons | {9'b0, button2[2], 2'b0}), .nes_mode(gg), .ram_busy(!init_done),
+        .joy1(buttons), .pad_button(button2[2]), .pad_type(pad_type),
+        .nes_mode(gg), .ram_busy(!init_done),
         .sd_mosi(sd_cmd), .sd_miso(sd_dat0), .sd_cs_n(sd_dat3),
         .brm_host_q(8'd0), .cd_comm(96'd0), .cd_comm_send(1'b0), .cd_dout(80'd0),
         .cd_dout_send(1'b0), .cd_data_end(1'b0), .cd_reset(1'b0), .cd_fifo_halffull(1'b0),

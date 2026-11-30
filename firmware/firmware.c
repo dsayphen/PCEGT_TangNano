@@ -21,7 +21,7 @@
 // Build with firmware/build.ps1 (or build.bat) and burn firmware.bin to SPI
 // flash offset 0x500000 - see README.md.
 //
-// Controls (SNES pad)
+// Controls (SNES pad, or PC Engine GT pad: I = A, II = B, Run = Start)
 //   Up / Down     move the selection
 //   Left / Right  previous / next page
 //   A             open a directory or load the highlighted .PCE/.SGX file
@@ -30,6 +30,7 @@
 //   Select+Start  bring the menu back over a running game
 //   Select+Up/Down    cycle the display zoom (2x / stretch) over a running game
 //   Select+Left/Right cycle the scanline strength (0/25/50/100%) over a running game
+//   S2 (board)    switch the pad type SNES <-> PC Engine GT (saved in system.cfg)
 //
 
 #include "common.h"

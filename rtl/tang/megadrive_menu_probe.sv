@@ -4,6 +4,8 @@ module megadrive_menu_probe #(
 ) (
     input wire mclk, clk_z80, clk_sdram, reset_n, clk_pix, pix_resetn, button_reset,
     input wire [11:0] joy1, joy2,
+    input wire pad_button,
+    output wire pad_type,
     input wire [10:0] osd_x,
     input wire [9:0] osd_y,
     input wire osd_de,
@@ -66,6 +68,7 @@ module megadrive_menu_probe #(
         .clk_pix(clk_pix), .pix_resetn(pix_resetn), .osd_x(osd_x), .osd_y(osd_y),
         .osd_de(osd_de), .osd_on(osd_on), .osd_rgb(osd_rgb),
         .osd_text(osd_text), .osd_active(osd_active), .joy1(joy1),
+        .pad_button(pad_button), .pad_type(pad_type),
         .ld_wr(ld_wr), .ld_addr(ld_addr), .ld_data(ld_data),
         .ld_busy(ld_busy), .ld_idle(ld_idle), .loading(loading), .image_valid(image_valid),
         .rom_sz(), .rom_offset(), .nes_mode(), .sgx_mode(), .cd_mode(), .rom_pop(),
