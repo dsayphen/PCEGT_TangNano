@@ -112,6 +112,7 @@ module iosys #(
     output reg         sgx_mode,
     output reg         cd_mode,
     output reg         rom_pop,
+    output reg  [7:0]  rom_mapper,     // firmware cartridge type, written with the finish command
 
     // ---- video scaler control ---------------------------------------------
     // 0 = 2x integer, 1 = stretch, 2 = bilinear stretch
@@ -897,6 +898,7 @@ always @(posedge clk) begin
             cd_mode       <= 1'b0;
             nes_mode      <= mem_wdata[2];
             sgx_mode      <= mem_wdata[1];
+            rom_mapper    <= 8'd0;
             rl_addr       <= 23'd0;
             rl_cnt        <= 3'd0;
             rl_finishing  <= 1'b0;
@@ -907,6 +909,7 @@ always @(posedge clk) begin
         end else if (mem_wdata[7:0] == 8'd0) begin
             rl_finishing <= 1'b1;
             rl_timeout   <= 20'd0;
+            rom_mapper   <= mem_wdata[15:8];
         end
     end
 
@@ -936,6 +939,7 @@ always @(posedge clk) begin
             rl_reboot_pending <= 1'b1;
             cd_mode           <= 1'b0;
             nes_mode          <= 1'b0;
+            rom_mapper        <= 8'd0;
         end
         if (mem_wdata[4]) begin
             loading      <= 1'b0;
@@ -1016,6 +1020,7 @@ always @(posedge clk) begin
         sgx_mode     <= 1'b0;
         cd_mode      <= 1'b0;
         rom_pop      <= 1'b0;
+        rom_mapper   <= 8'd0;
         video_zoom   <= 2'd1;      // stretch, matches the previous fixed behaviour
         scanline     <= 2'd0;      // off, matches the previous fixed behaviour
         game_pause   <= 1'b0;

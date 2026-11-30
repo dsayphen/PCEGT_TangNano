@@ -16,4 +16,5 @@ rtl/sega8/smstang/src/vdp_sprites.v
 rtl/sega8/smstang/src/vdp_background.v
 rtl/sega8/smstang/src/vdp_main.v
 rtl/sega8/smstang/src/vdp.v
+rtl/sega8/sega8_eeprom.sv
 rtl/sega8/sega8_machine.sv

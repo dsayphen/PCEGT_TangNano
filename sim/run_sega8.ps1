@@ -15,4 +15,9 @@ try {
     if ($LASTEXITCODE) { throw 'Elaborating the Sega board test failed.' }
     & $vvp "$dir\roms.vvp"
     if ($LASTEXITCODE) { throw 'SMS/Game Gear ROM test failed.' }
+    & $iv -g2012 -gno-strict-declaration -s tb_sega8_mappers -o "$dir\mappers.vvp" `
+        -f $machineFiles sim\tb_sega8_mappers.sv
+    if ($LASTEXITCODE) { throw 'Elaborating the cartridge mapper test failed.' }
+    python sim\sega8_mappers.py "$dir\mappers" $vvp "$dir\mappers.vvp"
+    if ($LASTEXITCODE) { throw 'Cartridge mapper test failed.' }
 } finally { Pop-Location }

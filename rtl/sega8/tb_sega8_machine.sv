@@ -9,7 +9,8 @@ module tb_sega8_machine;
     wire [23:0] rgb;
     always #(500_000_000.0 / 26_870_192) clk = !clk;
     sega8_machine dut (
-        .clk(clk), .reset(reset), .gg(gg), .pause(pause), .pad(7'd0),
+        .clk(clk), .reset(reset), .gg(gg), .pause(pause), .mapper(5'd0), .media_change(1'b0),
+        .pad(7'd0),
         .rom_addr(rom_addr), .rom_rd(rom_rd), .rom_data(rom_data), .rom_ready(rom_ready),
         .pixel_ce(pixel_ce), .hblank(hblank), .vblank(vblank), .x(x), .y(y), .rgb(rgb)
     );

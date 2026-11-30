@@ -42,6 +42,7 @@ module top_tang_nano20k_sega8 (
     wire [23:0] osd_rgb;
     wire ld_wr, ld_idle, ld_busy, loading, image_valid, gg, game_reset, game_pause, init_done;
     wire [22:0] ld_addr, rv_addr;
+    wire [7:0] rom_mapper;           // bit 7: SMS-mode Game Gear cartridge, bits 4:0: board
     wire [7:0] ld_data;
     wire rv_valid, rv_ready;
     wire [31:0] rv_wdata, rv_rdata;
@@ -100,7 +101,8 @@ module top_tang_nano20k_sega8 (
                            buttons[0] || buttons[1], buttons[7:4]};
     wire console_reset = !running || button1[2] || game_reset;
     sega8_machine machine (
-        .clk(mclk), .reset(console_reset), .gg(gg),
+        .clk(mclk), .reset(console_reset), .gg(gg && !rom_mapper[7]),
+        .mapper(rom_mapper[4:0]), .media_change(!running),
         .pause(game_pause), .pad(osd_active ? 7'd0 : game_pad),
         .rom_addr(cart_addr), .rom_rd(cart_rd), .rom_data(hole ? 8'hff : rom_do),
         .rom_ready(hole || rom_rdy), .pixel_ce(ce_pix), .audio_l(audio_left), .audio_r(audio_right),

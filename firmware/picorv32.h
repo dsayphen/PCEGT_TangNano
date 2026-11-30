@@ -201,8 +201,10 @@ static inline void nintendo8_load_start(uint32_t size_bytes, int nes) {
 static inline void pce_load_word(uint32_t w) {
     reg_romload_data = w;
 }
-static inline int pce_load_end(void) {
-    reg_romload_ctrl = 0;
+// A control write with bits 7:0 clear ends the load; bits 15:8 select the
+// Sega 8-bit cartridge board and are zero for every other core.
+static inline int romload_finish(uint32_t ctrl) {
+    reg_romload_ctrl = ctrl;
     uint32_t started = time_millis();
     while (reg_romload_status & 1u) {
         if ((uint32_t)(time_millis() - started) >= 2000u) {
@@ -212,6 +214,12 @@ static inline int pce_load_end(void) {
         }
     }
     return 0;
+}
+static inline int pce_load_end(void) {
+    return romload_finish(0);
+}
+static inline int sega8_load_end(uint8_t mapper) {
+    return romload_finish((uint32_t)mapper << 8);
 }
 
 static inline void pce_pause(int pause) {

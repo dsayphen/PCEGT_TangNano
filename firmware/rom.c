@@ -9,6 +9,7 @@
 #include "cd.h"
 #include "rom.h"
 #include "cheats.h"
+#include "sega8_mapper.h"
 
 static char path_buf[PWD_SIZE + NAME_MAX + 2];
 
@@ -297,7 +298,7 @@ static int gameboy_mapper_supported(uint8_t mapper) {
            (mapper >= 0x19 && mapper <= 0x1e);
 }
 
-static int stream_raw_rom(FIL *file, uint32_t size) {
+static int stream_raw_rom(FIL *file, uint32_t size, sega8_scan_t *scan) {
     uint32_t total = 0;
     int last_percent = -1;
 
@@ -306,6 +307,8 @@ static int stream_raw_rom(FIL *file, uint32_t size) {
         UINT want = (UINT)imin((int)(size - total), sizeof(io_buf));
         if (f_read(file, io_buf, want, &read) != FR_OK || read != want)
             return -1;
+        if (scan)
+            sega8_scan_update(scan, io_buf, read);
         for (UINT index = 0; index < read; index += 4) {
             uint32_t word = 0xffffffffu;
             UINT remaining = read - index;
@@ -383,7 +386,7 @@ static int load_nintendo8_rom(const char *fname, uint32_t size) {
     loading_status("");
     show_rom_progress(0, size);
     nintendo8_load_start(size, is_nes(fname));
-    if (stream_raw_rom(&file, size) != 0)
+    if (stream_raw_rom(&file, size, NULL) != 0)
         goto failed;
     f_close(&file);
     if (pce_load_end() != 0) {
@@ -429,12 +432,26 @@ static int load_sega8_rom(const char *fname, uint32_t size) {
         return -1;
     }
 
+    // Some dumps keep a 512-byte copier header, as MAME and Genesis Plus GX
+    // recognise it from the size.
+    if (size % 0x4000u == 512u) {
+        UINT read;
+        if (size == 512u || f_read(&file, io_buf, 512, &read) != FR_OK || read != 512) {
+            f_close(&file);
+            message("Cannot read copier header", fname);
+            return -1;
+        }
+        size -= 512u;
+    }
+
     loading_status("");
     show_rom_progress(0, size);
     // iosys latches bit 2 at load start: Game Gear here, NES on Nintendo 8-bit.
     reg_romload_ctrl = 1u | (is_gamegear(fname) ? 4u : 0u);
     reg_romload_size = size;
-    int result = stream_raw_rom(&file, size);
+    sega8_scan_t scan;
+    sega8_scan_init(&scan);
+    int result = stream_raw_rom(&file, size, &scan);
     if (f_close(&file) != FR_OK || result != 0) {
         // A zero length makes iosys leave image_valid low on finish.
         reg_romload_size = 0;
@@ -443,7 +460,9 @@ static int load_sega8_rom(const char *fname, uint32_t size) {
         message("Read error", fname);
         return -1;
     }
-    if (pce_load_end() != 0) {
+    uint8_t mapper = sega8_scan_mapper(&scan);
+    uart_printf("sega8 crc=%x board=%x\n", ~scan.crc, mapper);
+    if (sega8_load_end(mapper) != 0) {
         pce_stop();
         message("ROM transfer timeout", fname);
         return -1;
@@ -524,7 +543,7 @@ static int load_megadrive_rom(const char *fname, uint32_t size) {
     // ROM bytes are big-endian on disk; the host FIFO accepts little-endian
     // packed words, not byte-swapped 68000 words. FF pads odd/partial tails.
     pce_load_start((size + 3u) & ~3u, 0);
-    if (stream_raw_rom(&file, size) != 0)
+    if (stream_raw_rom(&file, size, NULL) != 0)
         goto failed;
     f_close(&file);
     game_pad_mode_load(current_game_name);

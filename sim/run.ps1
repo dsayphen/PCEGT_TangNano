@@ -55,7 +55,8 @@ if ($CROSS) {
         if ($LASTEXITCODE) { throw 'compiling core_autorun_test ROM filters failed' }
         & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
             '-Wl,--gc-sections,--build-id=none,-T,../firmware/baremetal.ld' -nostdlib `
-            -o core_autorun_test.elf start.o core_autorun_test.c ../firmware/picorv32.c core_rom_filter.o -lgcc
+            -o core_autorun_test.elf start.o core_autorun_test.c ../firmware/picorv32.c core_rom_filter.o `
+            ../firmware/sega8_mapper.c ../firmware/sega8_db.c -lgcc
         if ($LASTEXITCODE) { throw 'compiling core_autorun_test failed' }
         & "${CROSS}objcopy" core_autorun_test.elf core_autorun_test.bin -O binary
         if ($LASTEXITCODE) { throw 'objcopy core_autorun_test failed' }
@@ -72,7 +73,7 @@ if ($CROSS) {
         & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
             '-Wl,--gc-sections,--build-id=none,-T,../firmware/baremetal.ld' -nostdlib `
             -o nintendo_video_settings_test.elf start.o nintendo_video_settings_test.c `
-            ../firmware/util.c ../firmware/picorv32.c core_rom_filter.o -lgcc
+            ../firmware/util.c ../firmware/picorv32.c core_rom_filter.o ../firmware/sega8_mapper.c ../firmware/sega8_db.c -lgcc
         if ($LASTEXITCODE) { throw 'compiling nintendo_video_settings_test failed' }
         & "${CROSS}objcopy" nintendo_video_settings_test.elf nintendo_video_settings_test.bin -O binary
         if ($LASTEXITCODE) { throw 'objcopy nintendo_video_settings_test failed' }
@@ -87,7 +88,7 @@ if ($CROSS) {
     try {
         & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
             '-Wl,--gc-sections,--build-id=none,-T,../firmware/baremetal.ld' -nostdlib `
-            -o nintendo_loader_test.elf start.o nintendo_loader_test.c `
+            -o nintendo_loader_test.elf start.o nintendo_loader_test.c ../firmware/sega8_mapper.c ../firmware/sega8_db.c `
             ../firmware/util.c ../firmware/picorv32.c -lgcc
         if ($LASTEXITCODE) { throw 'compiling nintendo_loader_test failed' }
         & "${CROSS}objcopy" nintendo_loader_test.elf nintendo_loader_test.bin -O binary
@@ -103,7 +104,8 @@ if ($CROSS) {
     try {
         & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
             '-Wl,--gc-sections,--build-id=none,-T,../firmware/baremetal.ld' -nostdlib `
-            -o snes_loader_test.elf start.o snes_loader_test.c ../firmware/picorv32.c -lgcc
+            -o snes_loader_test.elf start.o snes_loader_test.c ../firmware/picorv32.c `
+            ../firmware/sega8_mapper.c ../firmware/sega8_db.c -lgcc
         if ($LASTEXITCODE) { throw 'compiling snes_loader_test failed' }
         & "${CROSS}objcopy" snes_loader_test.elf snes_loader_test.bin -O binary
         if ($LASTEXITCODE) { throw 'objcopy snes_loader_test failed' }
@@ -121,7 +123,7 @@ if ($CROSS) {
     try {
         & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
             '-Wl,--gc-sections,--build-id=none,-T,..\firmware\baremetal.ld' -nostdlib `
-            -o megadrive_loader_test.elf start.o megadrive_loader_test.c `
+            -o megadrive_loader_test.elf start.o megadrive_loader_test.c ..\firmware\sega8_mapper.c ..\firmware\sega8_db.c `
             ..\firmware\util.c ..\firmware\picorv32.c -lgcc
         if ($LASTEXITCODE) { throw 'compiling megadrive_loader_test failed' }
         & "${CROSS}objcopy" megadrive_loader_test.elf megadrive_loader_test.bin -O binary
@@ -138,7 +140,8 @@ if ($CROSS) {
     try {
         & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
             '-Wl,--gc-sections,--build-id=none,-T,..\firmware\baremetal.ld' -nostdlib `
-            -o gen\sega8_loader_test.elf start.o sega8_loader_test.c ..\firmware\util.c ..\firmware\picorv32.c -lgcc
+            -o gen\sega8_loader_test.elf start.o sega8_loader_test.c ..\firmware\util.c ..\firmware\picorv32.c `
+            ..\firmware\sega8_mapper.c ..\firmware\sega8_db.c -lgcc
         if ($LASTEXITCODE) { throw 'compiling sega8_loader_test failed' }
     } finally {
         Pop-Location
@@ -147,7 +150,11 @@ if ($CROSS) {
     if ($LASTEXITCODE) { throw 'objcopy sega8_loader_test failed' }
     python tools\bin2hex.py sim\gen\sega8_loader_test.bin sim\gen\sega8_loader_test.hex 131072
     if ($LASTEXITCODE) { throw 'converting sega8_loader_test failed' }
-    & $vvp sim\tb_snes_loader.vvp '+IMAGE=sim/gen/sega8_loader_test.hex'
+    # The mapper census scans several 128 KiB images on the 100 MHz model CPU.
+    & $iverilog -g2005-sv -s tb_core_autorun '-Ptb_core_autorun.MAX_CYCLES=400000000' `
+        -o sim\gen\tb_sega8_loader.vvp sim\tb_core_autorun.v rtl\tang\iosys\picorv32.v
+    if ($LASTEXITCODE) { throw 'iverilog sega8_loader_test failed' }
+    & $vvp sim\gen\tb_sega8_loader.vvp '+IMAGE=sim/gen/sega8_loader_test.hex'
     if ($LASTEXITCODE) { throw 'sega8_loader_test failed' }
     Push-Location sim
     & "${CROSS}gcc" -x assembler-with-cpp -mabi=ilp32 -march=rv32i -c -o start.o ../firmware/start.S

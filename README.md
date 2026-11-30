@@ -37,7 +37,7 @@ SNES pad -> HuC6280 / VDC / VCE -> line doubler -> DVI over HDMI
 | SuperGrafx (second VDC / VPC) | yes (`SGX_SUPPORT = 1`) |
 | SNES | yes, `snes` profile, LoROM/HiROM up to 4 MiB (no enhancement chips) |
 | Mega Drive / Genesis | yes, `megadrive` profile |
-| Master System / Game Gear | `sega8` profile; firmware loader and both console modes tested in simulation |
+| Master System / Game Gear | `sega8` profile; firmware loader, both console modes and all 24 cartridge boards tested in simulation |
 | NES + Game Boy / Game Boy Color | experimental combined `nesgb` profile |
 | Game Boy cartridges | ROM-only, MBC1, MBC3 without RTC, and MBC5; ROMs up to 0x3D8000 bytes |
 | Game Boy Color | `.gb` and `.gbc`; CGB mode follows header byte 0x143; mid-frame palette changes are approximated |
@@ -250,13 +250,19 @@ The filename extension, not a header guess, selects the machine: `.sms` boots
 Master System; `.gg` boots Game Gear with its 12-bit palette and centered
 160x144 LCD window. Extensions are case-insensitive. On the SNES pad, B/Y
 is button 1, A/X is button 2, and Start is SMS Pause or Game Gear Start.
-Select+Start opens the firmware menu. NTSC only; cartridge RAM is volatile.
+Select+Start opens the firmware menu. NTSC only; cartridge RAM and EEPROM
+are volatile. The firmware picks the cartridge board (Sega, Codemasters,
+Korean, multi-carts, EEPROM and the other 20 boards) from the image's CRC32,
+then from MAME's code heuristic. Rename `.bin` SMS or Mark III dumps to `.sms`.
 See the [machine notes](rtl/sega8/README.md) for mapper and audio support.
 
 The standalone test above generates two original Z80 cartridges in
 `sim/gen/sega8/` and runs them through the board RTL using Icarus Verilog
 14 and Python 3. Their backdrops change color on SMS Pause (NMI) or GG
 Start (port `$00`); the test checks the palette, LCD bounds and HDMI pixels.
+It then runs one generated cartridge per board on the Z80: each writes the
+board's registers and checks every ROM page, cartridge RAM and EEPROM byte it
+reads against MAME and Genesis Plus GX behavior.
 
 Insert a FAT16/FAT32/exFAT microSD card with `.pce` HuCard images, `.sgx`
 SuperGrafx images or `.cue` files and their referenced BIN tracks. The
@@ -379,7 +385,7 @@ Resource use in the latest successfully placed Gowin builds:
 | SNES | 20,415 / 20,736 (99%) | 16,996 | 7,196 / 15,915 (46%) | 46 / 46 (100%) |
 | Nintendo 8-bit (NES + GB/GBC) | 18,119 / 20,736 (88%) | 15,588 | 7,397 / 15,915 (47%) | 46 / 46 (100%) |
 | Mega Drive | 19,593 / 20,736 (95%) | 13,915 | 10,271 / 15,915 (65%) | 46 / 46 (100%) |
-| Sega 8-bit | 8,176 / 20,736 (40%) | 6,993 | 3,609 / 15,915 (23%) | 32 / 46 (70%) |
+| Sega 8-bit | 10,003 / 20,736 (49%) | 8,695 | 3,775 / 15,915 (24%) | 32 / 46 (70%) |
 
 Run the available simulations from the repository root:
 
