@@ -3,6 +3,8 @@
 #include "rom.h"
 #include "cd.h"
 #include "core.h"
+#include "hucard.h"
+#include "settings.h"
 
 #define SLOT_SIZE 0x100000u
 #define SECTOR_SIZE 4096u
@@ -232,6 +234,11 @@ static int save_autorun(uint32_t profile, const char *game) {
     UINT written;
     if (clear_autorun() != 0)
         return -1;
+    // Choosing the advertised HuCard core explicitly allows its cold probe.
+    // A selected SD game or any other core switch retains its usual request.
+    if (!game && profile == CORE_PROFILE_SGX && CORE_PROFILE_ID != CORE_PROFILE_SGX &&
+        hucard_auto && hucard_notice)
+        return 0;
     memset(&autorun, 0, sizeof(autorun));
     autorun.magic = AUTORUN_MAGIC;
     autorun.profile = profile;

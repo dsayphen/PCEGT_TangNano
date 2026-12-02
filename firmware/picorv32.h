@@ -49,6 +49,7 @@
 #define FPGA_RELOAD_OUTPUT_TEST (1u << 11)
 #define FPGA_RELOAD_KEY    0x52454346u
 #define FPGA_HUCARD_READER (1u << 12)
+#define FPGA_HUCARD_PROBE  (1u << 13)
 #define reg_huc_address    (*(volatile uint32_t*)0x020000f0)
 #define reg_huc_length     (*(volatile uint32_t*)0x020000f4)
 #define reg_huc_command    (*(volatile uint32_t*)0x020000f8)

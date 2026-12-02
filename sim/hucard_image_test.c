@@ -8,7 +8,7 @@ enum { K = 1024, BANK_SIZE = 512 * K, WINDOW = 2 * BANK_SIZE, SF2 = 5 * BANK_SIZ
 static uint8_t dump[SF2], reverse_byte[256];
 static uint32_t crc_table[256], slot_size, db_size, db_prefix, db_full;
 static uint32_t state, streamed, expected_size, last_progress;
-static unsigned bank, bank_log[16], writes, reads;
+static unsigned bank, bank_log[16], writes, reads, longest_read;
 static int upper_ram;
 static int reversed, fail_next_read, fail_probe_bank, fail_write, fail_stream_at;
 
@@ -42,7 +42,7 @@ static void slot(uint32_t size, int bit_reversed)
     slot_size = size;
     reversed = bit_reversed;
     db_size = 0;
-    writes = reads = bank = 0;
+    writes = reads = bank = longest_read = 0;
     state = streamed = last_progress = expected_size = 0;
     fail_next_read = fail_write = fail_probe_bank = 0;
     fail_stream_at = -1;
@@ -87,6 +87,7 @@ int hucard_read(uint32_t a, uint32_t length, int reverse, int reset_crc,
 {
     unsigned ff = 1;
     ++reads;
+    if (length > longest_read) longest_read = length;
     assert(length && a < WINDOW && length <= WINDOW - a);
     assert(crc && all_ff);
     if (fail_next_read || (fail_probe_bank && writes && bank == 1) ||
@@ -134,7 +135,7 @@ void hucard_progress(uint32_t loaded, uint32_t size)
 static struct hucard_image identify(uint32_t size, int reverse)
 {
     struct hucard_image img;
-    assert(hucard_identify(&img) == 1);
+    assert(hucard_identify(&img, 1) == 1);
     assert(img.size == size && img.reverse == reverse && img.sf2 == (size == SF2));
     assert(img.prefix == crc32(dump, 8*K));
     assert(streamed == 0);
@@ -225,7 +226,7 @@ static void test_absence(void)
 {
     struct hucard_image img;
     slot(0, 0);
-    assert(hucard_identify(&img) == 0 && !writes);
+    assert(hucard_identify(&img, 1) == 0 && !writes);
     slot(256*K, 0);
     memset(dump, 0xff, 128*K);
     img = identify(slot_size, 0);
@@ -240,7 +241,7 @@ static void test_unknown_order(void)
     uint8_t prefix[8*K];
     for (unsigned i = 0; i < sizeof(prefix); ++i)
         prefix[i] = reverse_byte[dump[i]];
-    assert(hucard_identify(&img) == 1 && img.size == slot_size && !img.reverse);
+    assert(hucard_identify(&img, 1) == 1 && img.size == slot_size && !img.reverse);
     assert(img.prefix == crc32(prefix, sizeof(prefix)) && !writes);
 }
 
@@ -250,12 +251,12 @@ static void test_errors(void)
     struct hucard_image img = {0, 0, 0, 0};
     slot(16*K, 0);
     fail_next_read = 1;
-    assert(hucard_identify(&img) == -1 && !writes);
+    assert(hucard_identify(&img, 1) == -1 && !writes);
     assert(hucard_copy(&img, &crc) == -1 && !streamed);
 
     slot(SF2, 0);
     fail_probe_bank = 1;
-    assert(hucard_identify(&img) == -1 && bank == 0 && bank_log[writes-1] == 0);
+    assert(hucard_identify(&img, 1) == -1 && bank == 0 && bank_log[writes-1] == 0);
 
     slot(SF2, 0);
     img = identify(SF2, 0);
@@ -278,6 +279,23 @@ static void test_errors(void)
     assert(streamed == SF2);
 }
 
+static void test_notification_probe(void)
+{
+    struct hucard_image img;
+    slot(SF2, 1);
+    bank = 2;
+    catalogue();
+    assert(hucard_identify(&img, 0) == 1 && img.size == SF2 && img.reverse);
+    assert(!streamed && !writes && bank == 2 && longest_read == 8*K);
+    slot(512*K, 0);
+    upper_ram = 1;
+    catalogue();
+    assert(hucard_identify(&img, 0) == 1);
+    assert(!streamed && !writes && longest_read == 8*K);
+    slot(0, 0);
+    assert(hucard_identify(&img, 0) == 0 && !streamed && !writes);
+}
+
 int main(void)
 {
     init_tables();
@@ -288,6 +306,7 @@ int main(void)
     test_absence();
     test_unknown_order();
     test_errors();
+    test_notification_probe();
     puts("HuCard image tests passed");
     return 0;
 }

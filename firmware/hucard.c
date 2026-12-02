@@ -1,6 +1,7 @@
 #include "common.h"
 #include "cd.h"
 #include "cheats.h"
+#include "core.h"
 #include "hucard.h"
 #include "hucard_image.h"
 #include "osd.h"
@@ -37,9 +38,19 @@ const char *hucard_lookup(uint32_t prefix, uint32_t size, uint32_t full, int con
     return title;
 }
 
+const char *hucard_notice;
+
 int hucard_supported(void) {
-    return CORE_PROFILE_ID <= CORE_PROFILE_SUPERSET && CORE_EXTENDED_SETTINGS_SUPPORTED &&
-           (reg_flash_ctrl & FPGA_HUCARD_READER);
+    return CORE_EXTENDED_SETTINGS_SUPPORTED &&
+           (reg_flash_ctrl & (FPGA_HUCARD_READER | FPGA_HUCARD_PROBE));
+}
+
+void hucard_draw_notice(void) {
+    if (hucard_auto && hucard_notice) {
+        print_field(1, ROW_TITLE + 1, "HuCard:", 7);
+        print_field(9, ROW_TITLE + 1, hucard_notice, OSD_COLS - 10);
+        print_field(1, ROW_STATUS - 1, "Options > Choose core > HuCard", OSD_COLS - 2);
+    }
 }
 
 static int wait_reader(void) {
@@ -47,7 +58,9 @@ static int wait_reader(void) {
     while (reg_huc_command & 1u) {
         if (time_millis() - start >= 5000) {
             uart_print("HuCard reader timeout\n");
-            reg_huc_command = 0x80; // release the slot; never publish partial SDRAM
+            // Legacy non-SGX readers share abort with the console ROM loader.
+            if (CORE_PROFILE_ID == CORE_PROFILE_SGX || (reg_flash_ctrl & FPGA_HUCARD_PROBE))
+                reg_huc_command = 0x80;
             return -1;
         }
     }
@@ -118,20 +131,25 @@ int hucard_autorun(void) {
     struct hucard_image image;
     uint32_t crc, signature;
     int empty;
-    if (!hucard_auto || !hucard_supported() || !(reg_huc_command & 8u))
+    if (core_boot_request || !hucard_auto || !hucard_supported() || !(reg_huc_command & 8u))
         return 0;
+    int for_load = CORE_PROFILE_ID == CORE_PROFILE_SGX && (reg_flash_ctrl & FPGA_HUCARD_READER);
     reg_huc_command = 0;  // slot probe, never asserts /CE
     if (wait_reader() < 0)
         goto failed;
     if (!(reg_huc_command & 2u))
         return 0;
-    int found = hucard_identify(&image);
+    int found = hucard_identify(&image, for_load);
     if (found < 0)
         goto failed;
     if (!found)
         return 0;
 
     const char *title = hucard_lookup(image.prefix, image.size, 0, 0);
+    if (!for_load) {
+        hucard_notice = title ? title : "HuCard inconnue";
+        return 0;
+    }
     cd_close();
     loading_status("");
     display_title(title ? title : "HuCard inconnue");
@@ -167,6 +185,8 @@ int hucard_autorun(void) {
     return 1;
 
 failed:
+    if (!for_load)
+        return 0;
     reg_huc_command = 0x80;
     message("HuCard read error", "Returning to browser");
     return 0;

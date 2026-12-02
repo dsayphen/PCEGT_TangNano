@@ -6,18 +6,30 @@ static uint32_t test_profile;
 #include "../firmware/core.c"
 
 char pwd[PWD_SIZE] = "/";
+int hucard_auto = 1;
+const char *hucard_notice;
 static Autorun stored_request;
 static int present, unlink_failure, load_failure;
 static int rom_loads, cd_loads, messages;
 static uint32_t stored_size;
 
 FRESULT f_open(FIL *file, const TCHAR *path, BYTE mode) {
-    (void)mode;
-    if (strcmp(path, AUTORUN_PATH) || !present)
+    if (strcmp(path, AUTORUN_PATH))
         return FR_NO_FILE;
+    if (mode & FA_CREATE_ALWAYS)
+        present = 1;
+    if (!present) return FR_NO_FILE;
     file->obj.objsize = stored_size;
     return FR_OK;
 }
+FRESULT f_write(FIL *file, const void *buf, UINT size, UINT *written) {
+    (void)file;
+    if (size != sizeof(stored_request)) return FR_DISK_ERR;
+    memcpy(&stored_request, buf, size);
+    *written = stored_size = size;
+    return FR_OK;
+}
+FRESULT f_mkdir(const TCHAR *path) { (void)path; return FR_EXIST; }
 FRESULT f_read(FIL *file, void *buffer, UINT length, UINT *read) {
     (void)file;
     *read = length < stored_size ? length : stored_size;
@@ -133,6 +145,16 @@ int main(void) {
     check(core_autorun() == 0 && !present && !rom_loads, 22);
     prepare(CORE_PROFILE_SGX, "");
     check(core_autorun() == 0 && core_boot_request && !present && !messages, 23);
+    test_profile = CORE_PROFILE_CD;
+    hucard_notice = "HuCard inconnue";
+    check(!save_autorun(CORE_PROFILE_SGX, NULL) && !present, 24);
+    check(!save_autorun(CORE_PROFILE_SGX, "game.pce") && present &&
+          !strcmp(stored_request.game, "game.pce"), 25);
+    hucard_auto = 0;
+    check(!save_autorun(CORE_PROFILE_SGX, NULL) && present && !stored_request.game[0], 26);
+    hucard_auto = 1;
+    hucard_notice = NULL;
+    check(!save_autorun(CORE_PROFILE_SGX, NULL) && present && !stored_request.game[0], 27);
     (*(volatile uint32_t *)0x03000000) = 0;
     for (;;) {}
 }

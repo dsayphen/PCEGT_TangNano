@@ -246,6 +246,11 @@ if ($CROSS) {
     if ($LASTEXITCODE) { throw 'compiling HuCard SDRAM test failed' }
     & $vvp sim/tb_hucard_dma.vvp
     if ($LASTEXITCODE) { throw 'HuCard SDRAM test failed' }
+    & $iverilog -g2012 -s tb_hucard_dma '-Ptb_hucard_dma.PROFILE=2' -o sim/tb_hucard_probe.vvp @iosysFiles `
+        rtl/tang/hucard_reader.v rtl/tang/hucard_park.v sim/tb_hucard_reader.sv sim/tb_hucard_dma.sv
+    if ($LASTEXITCODE) { throw 'compiling read-only HuCard test failed' }
+    & $vvp sim/tb_hucard_probe.vvp
+    if ($LASTEXITCODE) { throw 'read-only HuCard test failed' }
     python tools/compile_hucard_db.py tools/hucard_fingerprints_8k.csv firmware/hucard_db.inc
     if ($LASTEXITCODE) { throw 'compiling HuCard catalogue failed' }
     Push-Location sim

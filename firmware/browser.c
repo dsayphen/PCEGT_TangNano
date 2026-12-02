@@ -9,6 +9,7 @@
 #include "browser.h"
 #include "menu.h"
 #include "core.h"
+#include "hucard.h"
 
 char pwd[PWD_SIZE] = "/";
 static char names[PAGESIZE][NAME_MAX];
@@ -244,6 +245,7 @@ static void draw_page(int page, int total, int active) {
         print("No supported game files here");
     else
         printf("P%d/%d A=open B=back SEL=opt", page + 1, pages);
+    hucard_draw_notice();
 }
 
 static void move_cursor(int old_i, int new_i) {

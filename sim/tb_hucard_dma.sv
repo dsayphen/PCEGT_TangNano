@@ -1,9 +1,10 @@
 `timescale 1ns/1ps
 // Reuse the board's real IOSys-to-SDRAM path; drive the Pico's MMIO bus in
 // place of its firmware. Both benches use the same physical slot model.
-module tb_hucard_dma;
+module tb_hucard_dma #(parameter PROFILE = 1);
     tb_iosys board();
     defparam board.dut.HUCARD_ENABLE = 1;
+    defparam board.dut.CORE_ID = PROFILE;
     defparam board.dut.ROM_CLEAR_ENABLE = 0;
     defparam board.flash.HEXFILE = "";
     wire clk = board.clk;
@@ -50,6 +51,24 @@ module tb_hucard_dma;
         if (board.dut.hc_cold !== 1) $fatal(1, "cold boot not armed");
         transfer('h40, 4, 'h09);  // CRC-only probe must not append to SDRAM
         if (board.dut.rl_addr !== 0 || slot.pins !== 'hffffff) $fatal(1, "probe wrote data");
+        if (PROFILE != 1) begin
+            // Even a stale streaming or bank command must not affect the
+            // SD loader, the mapper, or the running CD mode in a probe build.
+            wr('h30, 1); wr('h38, 4); wr('h34, 32'hdecafbad); wr('h30, 0);
+            wait (!board.loading);
+            wr('h4c, 16);
+            transfer(0, 8, 'h19);
+            if (board.dut.hc_crc !== 32'h9ae0daaf) $fatal(1, "read-only prefix CRC");
+            wr('hf0, 'h1ff1); wr('hf8, 2);
+            repeat (450) @(posedge clk);
+            wr('hf8, 'h80); wait (!board.dut.hc_busy);
+            if (board.dut.hc_crc !== 0 || board.dut.rl_addr !== 4 || !board.image_valid ||
+                board.loading || !board.dut.cd_mode || board.sd.mem[0] !== 32'hdecafbad ||
+                slot.bank !== 0 || slot.pins !== 'hffffff)
+                $fatal(1, "notification changed CD, SDRAM or slot mapper");
+            $display("tb_hucard_dma CD read-only PASSED");
+            $finish;
+        end
         wr('h30, 1); wr('h38, 8);
         transfer(0, 3, 'h19);
         transfer(3, 5, 'h11); // continue the same image and CRC ("12345678")

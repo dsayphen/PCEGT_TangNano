@@ -282,12 +282,19 @@ pause menu. The Tang Nano wrapper keeps the VDC `SP64` fetch mode disabled.
 ### Physical GT HuCard slot
 
 On the PCE-family bitstreams, **Select → Options → HuCard auto** controls
-physical-card detection and launch at boot. It defaults to **On**, including
+physical-card detection at boot. **Only the HuCard (SGX) core launches the
+cartridge.** Detection defaults to **On**, including
 with an old or missing `/config/system.cfg` (`hucard_auto=0` disables it).
-The firmware still mounts the microSD for settings and saves. An explicit SD
-autorun or core switch takes precedence, even if its requested game fails.
-Returning to the browser does not probe again. There is no manual launch or
-hot-swap: insert/remove cards with power off.
+On CD-ROM, plain PCE and the legacy combined core, a detected cartridge
+adds its tentative title (or **HuCard inconnue**) and directions to the normal
+file browser. No acknowledgement is required. These cores sample the prefix
+and address mirrors only: no bank write, full CRC, ROM load or automatic
+core switch. To play, choose **Select → Options → Choose core → HuCard**.
+The newly selected SGX core then checks the slot for itself.
+
+The firmware still mounts the microSD for settings and saves. A pending
+SD game takes precedence even if its load fails. Returning to the browser
+does not probe again. There is no hot-swap: insert/remove cards with power off.
 
 The GT slot uses `SER=73`, `CLK=74`, `RCLK=77`, `LD=48`, `QH=41` (3.3 V;
 QH pulled up). Leave pin 42 and the Tang RGB panel connector unused. The FPGA

@@ -2,7 +2,7 @@
 
 // 43.2 MHz system clock. The 595 chain shifts MSB first, and its outputs
 // change only on RCLK. The 165 presents D7 before the first rising CLK.
-module hucard_reader (
+module hucard_reader #(parameter WRITE_ENABLE = 1) (
     input  wire        clk, resetn, start,
     input  wire [1:0]  op,
     input  wire [19:0] addr, length,
@@ -98,7 +98,7 @@ module hucard_reader (
                             if (crc_reset) crc_state <= 32'hffffffff;
                             state <= SHIFT;
                         end
-                        2: begin tx <= {WR_SETUP, addr}; frame <= WRITE_SETUP; state <= SHIFT; end
+                        2: if (WRITE_ENABLE) begin tx <= {WR_SETUP, addr}; frame <= WRITE_SETUP; state <= SHIFT; end
                         default: ; // Reserved: no bus activity.
                     endcase
                 end

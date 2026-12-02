@@ -535,7 +535,8 @@ wire [7:0] hc_byte;
 wire [31:0] hc_crc;
 reg [4:0] hc_cmd;
 reg hc_start;
-wire hc_stream = HUCARD_ENABLE && hc_cmd[4];
+localparam HUCARD_LOAD = HUCARD_ENABLE && CORE_ID == 16'd1; // SGX / HuCard
+wire hc_stream = HUCARD_LOAD && hc_cmd[4];
 wire hc_ready = !hc_stream || (loading && rl_data_ready && !ld_busy && !ld_wr);
 // Configuration initializes this flag; a return-to-browser firmware reset
 // must not arm the physical card again and trap the user in an autorun loop.
@@ -556,7 +557,7 @@ generate if (HUCARD_ENABLE) begin : g_hucard
             endcase
         end
     end
-    hucard_reader reader (
+    hucard_reader #(.WRITE_ENABLE(HUCARD_LOAD)) reader (
         .clk(clk), .resetn(resetn && !hc_abort), .start(hc_start),
         .op(hc_cmd[1:0]), .reverse_bits(hc_cmd[2]), .crc_reset(hc_cmd[3]),
         .addr(address), .length(length), .busy(hc_busy), .slot_present(hc_present),
@@ -593,7 +594,7 @@ assign mem_ready = (ram_sel && rv_ready && !probe_valid) || textdisp_sel ||
 
 assign mem_rdata = ram_sel      ? rv_rdata :
                    flash_ctrl_sel ? (flash_pio_status |
-                                     (HUCARD_ENABLE ? 32'h00001000 : 32'd0) |
+                                     (HUCARD_LOAD ? 32'h00001000 : HUCARD_ENABLE ? 32'h00002000 : 32'd0) |
                                      (RECONFIG_ENABLE ? 32'h00000200 : 32'd0) |
                                      (RECONFIG_INPUT_ONLY ? 32'h00000400 : 32'd0) |
                                      (RECONFIG_OUTPUT_TEST ? 32'h00000800 : 32'd0)) :
@@ -1060,7 +1061,7 @@ always @(posedge clk) begin
     if (rl_reboot_pending && !rl_clearing && !ld_wr && ld_idle)
         system_reset <= 1'b1;
 
-    if (hc_abort) begin
+    if (HUCARD_LOAD && hc_abort) begin
         loading <= 0;
         image_valid <= 0;
         rl_finishing <= 0;

@@ -71,7 +71,7 @@ static int match(const uint32_t prefix[2], uint32_t size)
     return -1;
 }
 
-int hucard_identify(struct hucard_image *image)
+int hucard_identify(struct hucard_image *image, int for_load)
 {
     uint32_t prefix[2], pages[PAGES], size = 0;
     int ff, present, reverse, sf2 = 0;
@@ -104,6 +104,16 @@ int hucard_identify(struct hucard_image *image)
             size = candidate;
             goto found;
         }
+    }
+
+    if (!for_load) {
+        /* A bank cannot be confirmed without writing to the mapper. */
+        reverse = match(prefix, SF2_SIZE);
+        if (reverse >= 0 && size == APERTURE)
+            size = SF2_SIZE;
+        else
+            reverse = 0;
+        goto found;
     }
 
     /* A physical Populous/System Card may expose RAM or open bus above its

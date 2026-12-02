@@ -12,7 +12,8 @@ struct hucard_image {
  * Identical data cannot distinguish a larger ROM from a smaller mirror:
  * prefer a compatible catalogue entry, else the smallest observed mapping.
  * Without a prefix match the electrical bit order is retained. */
-int hucard_identify(struct hucard_image *image);
+/* When for_load is zero, use only short reads: no mapper writes or full CRC. */
+int hucard_identify(struct hucard_image *image, int for_load);
 /* Stream the linear dump and return its full CRC32; 0: success, -1: error. */
 int hucard_copy(const struct hucard_image *image, uint32_t *crc);
 

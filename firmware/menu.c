@@ -700,7 +700,11 @@ void options_menu(void) {
         int command = order ? order[active] : active;
         selection_row(8 + active);
         print_field(1, ROW_STATUS,
-                    command == 7 && !region_supported
+                    command == 8
+                        ? (CORE_PROFILE_ID == CORE_PROFILE_SGX
+                            ? "On: launch cartridge at boot"
+                            : "On: show cartridge in browser")
+                    : command == 7 && !region_supported
                         ? CORE_PROFILE_ID == CORE_PROFILE_SNES
                             ? "SNES region: NTSC only"
                             : "Update core for region"
