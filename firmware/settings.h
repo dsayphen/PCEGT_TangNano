@@ -18,6 +18,7 @@ int video_zoom_count(void);
 void nintendo_color_apply(void);
 extern int cheats_enabled;
 extern int vdc_sprites_double;
+extern int hucard_auto;
 
 extern int audio_volume;
 extern int audio_bass;
@@ -42,7 +43,7 @@ void audio_apply(void);
 void audio_config_load(void);
 void audio_config_save(void);
 void system_config_load(void);
-void system_config_save(void);
+int system_config_save(void);
 void console_region_apply(void);
 void vdc_options_apply(void);
 

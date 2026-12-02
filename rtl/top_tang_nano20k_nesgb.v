@@ -2,6 +2,8 @@
 
 module top_tang_nano20k_nesgb (
     input  wire        sys_clk,
+    output wire        huc_ser, huc_clk, huc_rclk, huc_ld,
+    input  wire        huc_qh,
     input  wire        s1,
     input  wire        s2,
     inout  wire        fpga_reconfig_n,
@@ -42,6 +44,7 @@ module top_tang_nano20k_nesgb (
     output wire        pad_latch,
     input  wire [3:0]  pad_data
 );
+    hucard_park slot_idle(sys_clk, huc_ser, huc_clk, huc_rclk, huc_ld);
 
 localparam integer MCLK_HZ = 21_600_000;
 localparam [15:0] CORE_ID_NINTENDO8 = 16'd5;

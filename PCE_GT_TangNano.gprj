@@ -15,6 +15,8 @@
         <File path="rtl/tang/i2s_tx.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/iosys/font_rom.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/iosys/iosys.v" type="file.verilog" enable="1"/>
+        <File path="rtl/tang/hucard_reader.v" type="file.verilog" enable="1"/>
+        <File path="rtl/tang/hucard_park.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/iosys/picorv32.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/iosys/simplespimaster.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/iosys/simpleuart.v" type="file.verilog" enable="1"/>

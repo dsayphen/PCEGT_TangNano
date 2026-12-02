@@ -24,7 +24,7 @@ integer k;
 initial begin
     for (k = 0; k < MEM_BYTES; k = k + 1)
         mem[k] = 8'hFF;
-    $readmemh(HEXFILE, mem);
+    if (HEXFILE != "") $readmemh(HEXFILE, mem);
     sh        = 32'd0;
     n         = 24'd0;
     read_addr = 24'd0;

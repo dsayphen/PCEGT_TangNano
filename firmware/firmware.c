@@ -40,6 +40,7 @@
 #include "menu.h"
 #include "cd.h"
 #include "core.h"
+#include "hucard.h"
 
 static FATFS fs;
 
@@ -102,7 +103,7 @@ int main(void) {
 
     browser_default_dir();
     uart_print("main: entering browser\n");
-    if (!core_autorun())
+    if (!core_autorun() && !hucard_autorun())
         browse();
     uart_print("main: browser returned\n");
 

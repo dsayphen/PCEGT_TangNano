@@ -34,6 +34,8 @@ module top_tang_nano20k #(
     parameter CORE_RV_DIAGNOSTIC = 0
 ) (
     input  wire        sys_clk,        // 27 MHz crystal
+    output wire        huc_ser, huc_clk, huc_rclk, huc_ld,
+    input  wire        huc_qh,
 
     // on-board push buttons (active high)
     input  wire        s1,
@@ -317,6 +319,7 @@ generate
 endgenerate
 
 iosys #(
+    .HUCARD_ENABLE       (1),
     .FREQ                (CLK_SYS_HZ),
     .FIRMWARE_FLASH_ADDR (FIRMWARE_FLASH_ADDR),
     .FIRMWARE_SIZE       (FIRMWARE_SIZE),
@@ -329,6 +332,8 @@ iosys #(
     .RECONFIG_PULSE_MS   (CORE_RECONFIG_PULSE_MS),
     .RV_DIAGNOSTIC       (CORE_RV_DIAGNOSTIC)
 ) u_iosys (
+    .huc_ser(huc_ser), .huc_clk(huc_clk), .huc_rclk(huc_rclk),
+    .huc_ld(huc_ld), .huc_qh(huc_qh),
     .clk              (clk_sys),
     .resetn           (sys_resetn),
     .reconfig_pull_low (reconfig_pull_low),

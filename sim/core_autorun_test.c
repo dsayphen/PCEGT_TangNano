@@ -6,18 +6,30 @@ static uint32_t test_profile;
 #include "../firmware/core.c"
 
 char pwd[PWD_SIZE] = "/";
+int hucard_auto = 1;
+const char *hucard_notice;
 static Autorun stored_request;
 static int present, unlink_failure, load_failure;
 static int rom_loads, cd_loads, messages;
 static uint32_t stored_size;
 
 FRESULT f_open(FIL *file, const TCHAR *path, BYTE mode) {
-    (void)mode;
-    if (strcmp(path, AUTORUN_PATH) || !present)
+    if (strcmp(path, AUTORUN_PATH))
         return FR_NO_FILE;
+    if (mode & FA_CREATE_ALWAYS)
+        present = 1;
+    if (!present) return FR_NO_FILE;
     file->obj.objsize = stored_size;
     return FR_OK;
 }
+FRESULT f_write(FIL *file, const void *buf, UINT size, UINT *written) {
+    (void)file;
+    if (size != sizeof(stored_request)) return FR_DISK_ERR;
+    memcpy(&stored_request, buf, size);
+    *written = stored_size = size;
+    return FR_OK;
+}
+FRESULT f_mkdir(const TCHAR *path) { (void)path; return FR_EXIST; }
 FRESULT f_read(FIL *file, void *buffer, UINT length, UINT *read) {
     (void)file;
     *read = length < stored_size ? length : stored_size;
@@ -88,7 +100,7 @@ int main(void) {
     check(buffer_crc("123456789", 9) == 0xcbf43926u, 1);
     prepare(CORE_PROFILE_SGX, "game.pce");
     check(core_autorun() == 1 && rom_loads == 1 && !present, 2);
-    check(core_autorun() == 0 && rom_loads == 1, 3);
+    check(core_autorun() == 0 && !core_boot_request && rom_loads == 1, 3);
     prepare(CORE_PROFILE_SGX, "game.sgx");
     check(core_autorun() == 1 && rom_loads == 1, 4);
     prepare(CORE_PROFILE_CD, "game.cue");
@@ -111,7 +123,7 @@ int main(void) {
     check(core_autorun() == 0 && present && !rom_loads, 11);
     prepare(CORE_PROFILE_SGX, "game.pce");
     load_failure = 1;
-    check(core_autorun() == 0 && !present && messages == 1, 12);
+    check(core_autorun() == 0 && core_boot_request && !present && messages == 1, 12);
     prepare(CORE_PROFILE_CD, "game.pce");
     check(core_autorun() == 0 && !present && !rom_loads, 13);
     prepare(CORE_PROFILE_SGX, "game.cue");
@@ -133,13 +145,25 @@ int main(void) {
     prepare(CORE_PROFILE_SNES, "game.txt");
     check(core_autorun() == 0 && !present && !rom_loads, 22);
     prepare(CORE_PROFILE_SEGA8, "game.SMS");
-    check(core_autorun() == 1 && !present && rom_loads == 1, 23);
+    check(core_autorun() == 1 && core_boot_request && !present && rom_loads == 1, 28);
     prepare(CORE_PROFILE_SEGA8, "game.gg");
-    check(core_autorun() == 1 && !present && rom_loads == 1, 24);
+    check(core_autorun() == 1 && core_boot_request && !present && rom_loads == 1, 29);
     prepare(CORE_PROFILE_MEGADRIVE, "game.gg");
-    check(core_autorun() == 0 && !present && !rom_loads, 25);
+    check(core_autorun() == 0 && core_boot_request && !present && !rom_loads, 30);
     prepare(CORE_PROFILE_SEGA8, "game.pce");
-    check(core_autorun() == 0 && !present && !rom_loads, 26);
+    check(core_autorun() == 0 && core_boot_request && !present && !rom_loads, 31);
+    prepare(CORE_PROFILE_SGX, "");
+    check(core_autorun() == 0 && core_boot_request && !present && !messages, 23);
+    test_profile = CORE_PROFILE_CD;
+    hucard_notice = "HuCard inconnue";
+    check(!save_autorun(CORE_PROFILE_SGX, NULL) && !present, 24);
+    check(!save_autorun(CORE_PROFILE_SGX, "game.pce") && present &&
+          !strcmp(stored_request.game, "game.pce"), 25);
+    hucard_auto = 0;
+    check(!save_autorun(CORE_PROFILE_SGX, NULL) && present && !stored_request.game[0], 26);
+    hucard_auto = 1;
+    hucard_notice = NULL;
+    check(!save_autorun(CORE_PROFILE_SGX, NULL) && present && !stored_request.game[0], 27);
     (*(volatile uint32_t *)0x03000000) = 0;
     for (;;) {}
 }

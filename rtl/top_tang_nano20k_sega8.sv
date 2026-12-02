@@ -1,6 +1,8 @@
 module top_tang_nano20k_sega8 (
     input wire sys_clk, s1, s2, uart_rx, sd_dat0, flash_spi_miso,
     input wire [3:0] pad_data,
+    output wire huc_ser, huc_clk, huc_rclk, huc_ld,
+    input wire huc_qh,
     inout wire fpga_reconfig_n,
     output wire uart_tx, sd_clk, sd_cmd, sd_dat1, sd_dat2, sd_dat3,
     output wire flash_spi_cs_n, flash_spi_mosi, flash_spi_clk, flash_spi_wp_n, flash_spi_hold_n,
@@ -15,6 +17,7 @@ module top_tang_nano20k_sega8 (
     output wire pa_en, hp_bck, hp_ws, hp_din, pad_clk, pad_latch
 );
     localparam FREQ = 26_870_192;
+    hucard_park slot_idle(sys_clk, huc_ser, huc_clk, huc_rclk, huc_ld);
     wire mclk, clk_pixel, clk_serial, locked, video_locked, system_reset;
     megadrive_pll clocks (.clkin(sys_clk), .clk_z80(mclk), .mclk(), .clk_sdram(), .*);
     wire clk_sdram = ~mclk;
@@ -69,6 +72,7 @@ module top_tang_nano20k_sega8 (
         .rv_capture_dbg(64'd0), .rv_bus_dbg(128'd0), .rv_scheduler_dbg(16'd0),
         .loader_host_dbg(16'd0), .loader_uart_owner(1'b0),
         .osd_text(), .rom_sz(), .rom_offset(), .sgx_mode(), .cd_mode(), .rom_pop(),
+        .huc_ser(), .huc_clk(), .huc_rclk(), .huc_ld(), .huc_qh(1'b1),
         .color_mode(), .nintendo_color(), .audio_bass(), .audio_treble(), .audio_cdda_enable(),
         .audio_adpcm_enable(), .vdc_sprites_double(), .console_region(), .brm_host_addr(),
         .brm_host_data(), .brm_host_we(), .brm_host_access(), .cd_stat(), .cd_stat_strobe(),

@@ -12,6 +12,7 @@ rtl/tang/megadrive_video.sv
 rtl/tang/snes_gamepad.v
 rtl/tang/gt_gamepad.v
 rtl/tang/dual_gamepad.v
+rtl/tang/hucard_park.v
 rtl/tang/dvi_tx.v
 rtl/tang/tmds_encoder.v
 rtl/tang/hdmi_audio_packetizer.sv

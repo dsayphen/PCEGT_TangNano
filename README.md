@@ -336,6 +336,52 @@ Browser **Options** also provides a sprite limit of 16 or 32 per scanline,
 saved in `/config/system.cfg`; it is intentionally not exposed in the in-game
 pause menu. The Tang Nano wrapper keeps the VDC `SP64` fetch mode disabled.
 
+### Physical GT HuCard slot
+
+On the PCE-family bitstreams, **Select → Options → HuCard auto** controls
+physical-card detection at boot. **Only the HuCard (SGX) core launches the
+cartridge.** Detection defaults to **On**, including
+with an old or missing `/config/system.cfg` (`hucard_auto=0` disables it).
+On CD-ROM, plain PCE and the legacy combined core, a detected cartridge
+adds its tentative title (or **HuCard inconnue**) and directions to the normal
+file browser. No acknowledgement is required. These cores sample the prefix
+and address mirrors only: no bank write, full CRC, ROM load or automatic
+core switch. To play, choose **Select → Options → Choose core → HuCard**.
+The newly selected SGX core then checks the slot for itself.
+
+The firmware still mounts the microSD for settings and saves. A pending
+SD game takes precedence even if its load fails. Returning to the browser
+does not probe again. There is no hot-swap: insert/remove cards with power off.
+
+The GT slot uses `SER=73`, `CLK=74`, `RCLK=77`, `LD=48`, `QH=41` (3.3 V;
+QH pulled up). Leave pin 42 and the Tang RGB panel connector unused. The FPGA
+latches 24 ones before any ROM access, even if detection is off; non-PCE
+profiles (SNES, NES/GB, Mega Drive and Master System/Game Gear) only perform
+this safe latch; they do not detect or announce a cartridge. A disconnected ribbon leaves QH high;
+a connected 165 shifts in zeros. An empty socket reads `FF` on the data bus.
+Neither absence displays an error. Because the 595 output enables are hardwired,
+software cannot control the pins **before the first latch**.
+
+The loader identifies candidates by the first 8 KiB and mirrored address
+windows, displays the candidate title and progress, and confirms the revision
+with the **full CRC32** before opening cheats, controller settings or saves.
+The 412-entry table is compiled into firmware; no title file belongs on the
+SD. `tools/pce_fingerprints.py` regenerates `tools/hucard_fingerprints_8k.csv`
+from a supplied No-Intro DAT and local images (`--exclude "Virtual Console"`).
+No game data is included. A recognized prefix can correct reversed TurboChip
+data; otherwise the reader keeps the observed bit order. If the full CRC
+doesn't match, the OSD shows **HuCard inconnue**, the size and CRC, and the
+game launches as `HUCARD_<CRC32>`. Repeated contents can be indistinguishable
+from address mirrors; only standard layouts and the SF2 mapper are supported.
+
+At 43.2 MHz the simulated reader takes 102 system clocks per byte (10.8 MHz
+shift clock). Estimated **copy only**, without SDRAM stalls, startup/SD,
+identification or OSD overhead: 128/256/384/512/768/1024/2560 KiB take
+0.31/0.62/0.93/1.24/1.86/2.48/6.19 seconds respectively. The 16/32/64 KiB
+cards are expanded to the core's smallest mirrored window (128 KiB), so also
+budget 0.31 seconds for their copy. These are simulation estimates, not
+measurements on a manufactured slot.
+
 ### User cheat files
 
 Place a cheat file beside the SD card's hidden `cheats` directory, using the

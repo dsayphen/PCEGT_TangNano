@@ -7,8 +7,19 @@ module tb_sega8_roms;
     wire [1:0] ba;
     wire [3:0] dqm;
     wire sdclk, cke, cs, ras, cas, we;
+    wire huc_ser, huc_clk, huc_rclk, huc_ld;
+    integer slot_clocks = 0, slot_latches = 0;
+    always @(posedge huc_clk) begin
+        if ({huc_ser,huc_ld} !== 2'b11) $fatal(1,"unsafe HuCard shift");
+        slot_clocks = slot_clocks + 1;
+    end
+    always @(posedge huc_rclk) begin
+        if (slot_clocks != 24) $fatal(1,"unsafe HuCard latch");
+        slot_latches = slot_latches + 1;
+    end
     top_tang_nano20k_sega8 dut (
         .sys_clk(clk), .s1(1'b0), .s2(1'b0), .pad_data(4'hf),
+        .huc_qh(1'b0), .huc_ser(huc_ser), .huc_clk(huc_clk), .huc_rclk(huc_rclk), .huc_ld(huc_ld),
         .uart_rx(1'b1), .flash_spi_miso(1'b1), .sd_dat0(1'b1),
         .O_sdram_clk(sdclk), .O_sdram_cke(cke), .O_sdram_cs_n(cs),
         .O_sdram_cas_n(cas), .O_sdram_ras_n(ras), .O_sdram_wen_n(we),
@@ -106,6 +117,8 @@ module tb_sega8_roms;
         native_line(167,1,24'h22cc33);
         native_line(168,1,24'h22cc33);
         $display("PASS .gg: Z80 reboot from SDRAM, 12-bit CRAM, 160x144 LCD, Start port and HDMI");
+        if (slot_clocks != 24 || slot_latches != 1 || {huc_ser,huc_clk,huc_rclk,huc_ld} !== 4'b1001)
+            $fatal(1,"Sega core did not leave the HuCard slot parked");
         $finish;
     end
     initial begin

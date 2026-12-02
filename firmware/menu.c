@@ -6,6 +6,7 @@
 #include "common.h"
 #include "osd.h"
 #include "settings.h"
+#include "hucard.h"
 #include "saves.h"
 #include "cd.h"
 #include "menu.h"
@@ -643,20 +644,23 @@ int pause_menu(void) {
 
 // Global options reached with Select from the ROM browser.
 void options_menu(void) {
-    static const char *items[8] = {
+    static const char *items[] = {
         "Video Settings >", "Audio Settings >", "Debug UART: ",
-        "Cheats: ", "Sprites: ", "Choose core >", "Back", "Region: "
+        "Cheats: ", "Sprites: ", "Choose core >", "Back", "Region: ", "HuCard auto: "
     };
+    const int hucard_items[] = {0, 1, 2, 3, 4, 8, 5, 6};
     const int snes_items[6] = {0, 1, 2, 7, 5, 6};
     // The Sega 8-bit board profile has no debug UART or region control.
     const int sega8_items[4] = {0, 1, 5, 6};
     const int *profile_items = CORE_PROFILE_ID == CORE_PROFILE_SEGA8 ? sega8_items :
                               (CORE_PROFILE_ID == CORE_PROFILE_SNES ||
-                               CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE) ? snes_items : NULL;
+                               CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE) ? snes_items :
+                              hucard_supported() ? hucard_items : NULL;
     const int region_supported =
         CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE &&
         CORE_EXTENDED_SETTINGS_SUPPORTED;
-    const int n_items = profile_items == sega8_items ? 4 : profile_items ? 6 : 7;
+    const int n_items = profile_items == sega8_items ? 4 : profile_items == snes_items ? 6 :
+                        profile_items == hucard_items ? 8 : 7;
     int active = 0;
 
     menu_header("Options", 0, MENU_FRAME_WIDTH);
@@ -682,11 +686,12 @@ void options_menu(void) {
                     label[j++] = *value++;
                 label[j] = '\0';
                 print_field(6, 8 + i, label, 20);
-            } else if (item >= 2 && item <= 4) {
+            } else if ((item >= 2 && item <= 4) || item == 8) {
                 char label[32];
                 const char *value = item == 2
                     ? (debug_uart ? "On" : "Off")
                     : item == 3 ? (cheats_enabled ? "On" : "Off")
+                    : item == 8 ? (hucard_auto ? "On" : "Off")
                     : vdc_sprites_double ? "32" : "16";
                 int j = 0;
                 for (const char *s = items[item]; *s; s++)
@@ -702,7 +707,11 @@ void options_menu(void) {
         int command = profile_items ? profile_items[active] : active;
         selection_row(8 + active);
         print_field(1, ROW_STATUS,
-                    command == 7 && !region_supported
+                    command == 8
+                        ? (CORE_PROFILE_ID == CORE_PROFILE_SGX
+                            ? "On: launch cartridge at boot"
+                            : "On: show cartridge in browser")
+                    : command == 7 && !region_supported
                         ? CORE_PROFILE_ID == CORE_PROFILE_SNES
                             ? "SNES region: NTSC only"
                             : "Update core for region"
@@ -716,6 +725,13 @@ void options_menu(void) {
             active = active < n_items - 1 ? active + 1 : 0;
         } else if ((e & (JOY_B | JOY_SELECT)) || ((e & JOY_A) && command == 6)) {
             return;
+        } else if ((e & JOY_A) && command == 8) {
+            hucard_auto = !hucard_auto;
+            if (system_config_save() != 0) {
+                hucard_auto = !hucard_auto;
+                message("Cannot save HuCard option", "Check SD card /config");
+                menu_header("Options", 0, MENU_FRAME_WIDTH);
+            }
         } else if ((e & (JOY_LEFT | JOY_RIGHT)) && command == 7 &&
                    region_supported) {
             int step = (e & JOY_LEFT) ? -1 : 1;
