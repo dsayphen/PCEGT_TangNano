@@ -37,6 +37,7 @@ static uint32_t core_flash_slot(uint32_t profile) {
     case CORE_PROFILE_SNES: return 3u;
     case CORE_PROFILE_NINTENDO8: return 4u;
     case CORE_PROFILE_MEGADRIVE: return 6u; // Slot 5 holds shared firmware.
+    case CORE_PROFILE_SEGA8: return 7u;
     default: return 0u;
     }
 }
@@ -48,11 +49,14 @@ const char *core_name(uint32_t profile) {
     case CORE_PROFILE_SNES: return "Nintendo";
     case CORE_PROFILE_NINTENDO8: return "Nintendo 8-bit";
     case CORE_PROFILE_MEGADRIVE: return "Mega Drive";
+    case CORE_PROFILE_SEGA8: return "Sega 8-bit";
     default: return "Unknown";
     }
 }
 
 uint32_t core_game_profile(const char *game) {
+    if (is_sega8(game))
+        return CORE_PROFILE_SEGA8;
     if (is_megadrive(game))
         return CORE_PROFILE_MEGADRIVE;
     if (is_nes(game) || is_gameboy(game))
@@ -328,9 +332,7 @@ int core_offer_switch(uint32_t profile, const char *game) {
     CoreManifest manifest;
     uint8_t identity[3];
     int modified = 0;
-    if (profile != CORE_PROFILE_SGX && profile != CORE_PROFILE_CD &&
-        profile != CORE_PROFILE_SNES && profile != CORE_PROFILE_NINTENDO8 &&
-        profile != CORE_PROFILE_MEGADRIVE)
+    if (!core_flash_slot(profile))
         return 0;
     if (reg_flash_ctrl & FPGA_RELOAD_OUTPUT_TEST) {
         message("GPIO pulse diagnostic core", "Core copying disabled");
@@ -362,9 +364,11 @@ int core_offer_switch(uint32_t profile, const char *game) {
         manifest.magic != CORE_MAGIC || manifest.version != 1 ||
         manifest.profile != profile || manifest.size == 0 ||
         manifest.size > MANIFEST_OFFSET) {
-        if (profile == CORE_PROFILE_MEGADRIVE) {
+        if (profile == CORE_PROFILE_MEGADRIVE || profile == CORE_PROFILE_SEGA8) {
             flash_release();
-            message("MD slot not provisioned", "Install experimental core first");
+            message(profile == CORE_PROFILE_SEGA8 ? "Sega 8-bit slot not installed"
+                                                  : "MD slot not provisioned",
+                    "Install experimental core first");
             return 0;
         }
         goto failed;
@@ -434,13 +438,14 @@ failed:
 void core_menu(void) {
     static const uint32_t profiles[] = {
         CORE_PROFILE_SGX, CORE_PROFILE_CD, CORE_PROFILE_SNES,
-        CORE_PROFILE_NINTENDO8, CORE_PROFILE_MEGADRIVE
+        CORE_PROFILE_NINTENDO8, CORE_PROFILE_MEGADRIVE, CORE_PROFILE_SEGA8
     };
+    const int count = sizeof(profiles) / sizeof(profiles[0]);
     int active = 0;
     for (;;) {
         clear();
         print_field(3, 5, "Choose core", OSD_COLS - 3);
-        for (int index = 0; index < 5; index++) {
+        for (int index = 0; index < count; index++) {
             uint32_t profile = profiles[index];
             cursor(2, 8 + index);
             putchar(index == active ? '>' : ' ');
@@ -448,9 +453,9 @@ void core_menu(void) {
             if (profile == CORE_PROFILE_ID)
                 print_field(21, 8 + index, "Active", 6);
         }
-        cursor(2, 13);
-        putchar(active == 5 ? '>' : ' ');
-        print_field(4, 13, "Test FPGA reload", OSD_COLS - 5);
+        cursor(2, 8 + count);
+        putchar(active == count ? '>' : ' ');
+        print_field(4, 8 + count, "Test FPGA reload", OSD_COLS - 5);
         selection_row(8 + active);
         status("A=Select  B=Back");
         for (;;) {
@@ -458,15 +463,15 @@ void core_menu(void) {
             if (edge & (JOY_B | JOY_SELECT))
                 return;
             if (edge & JOY_UP) {
-                active = active ? active - 1 : 5;
+                active = active ? active - 1 : count;
                 break;
             }
             if (edge & JOY_DOWN) {
-                active = active == 5 ? 0 : active + 1;
+                active = active == count ? 0 : active + 1;
                 break;
             }
             if (edge & JOY_A) {
-                if (active == 5) {
+                if (active == count) {
                     test_fpga_reload();
                     break;
                 }

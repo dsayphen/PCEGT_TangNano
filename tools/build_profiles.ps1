@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('pce', 'sgx', 'sgx_rv_diag', 'sgx_no_hdmi_audio', 'sgx_gpio26_input', 'sgx_gpio29_input', 'sgx_gpio29_pulse', 'cd', 'cdprobe', 'cd_sgx', 'cd_vdc1', 'cd_vdc1_gg', 'cd_vdc1_quiet', 'snes', 'nesgb', 'megadrive', 'all')]
+    [ValidateSet('pce', 'sgx', 'sgx_rv_diag', 'sgx_no_hdmi_audio', 'sgx_gpio26_input', 'sgx_gpio29_input', 'sgx_gpio29_pulse', 'cd', 'cdprobe', 'cd_sgx', 'cd_vdc1', 'cd_vdc1_gg', 'cd_vdc1_quiet', 'snes', 'nesgb', 'megadrive', 'sega8', 'all')]
     [string]$Profile = 'all',
     [string]$GowinShell,
     [switch]$SnesSdramPhase180,
@@ -9,6 +9,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Profile -eq 'sgx_gpio26_input') {
+    throw 'GPIO26 is PC Engine GT pad D1; use sgx_gpio29_input for reload diagnostics.'
+}
 if ($SnesSdramPhase180 -and $Profile -ne 'snes') {
     throw '-SnesSdramPhase180 is a diagnostic option for -Profile snes only.'
 }
@@ -63,6 +66,7 @@ $profileIds = @{
     cd_vdc1_quiet = 2
     snes = 4
     nesgb = 5
+    sega8 = 7
 }
 $profiles = if ($Profile -eq 'all') { @('sgx', 'cd', 'snes', 'nesgb') } else { @($Profile) }
 
@@ -81,6 +85,8 @@ foreach ($name in $profiles) {
         'top_tang_nano20k_snes.v'
     } elseif ($name -eq 'nesgb') {
         'top_tang_nano20k_nesgb.v'
+    } elseif ($name -eq 'sega8') {
+        'top_tang_nano20k_sega8.sv'
     } else {
         'top_tang_nano20k.v'
     }
@@ -109,7 +115,7 @@ foreach ($name in $profiles) {
             'parameter SNES_SDRAM_PHASE = "1010"',
             'parameter SNES_SDRAM_PHASE = "1000"')
         }
-        if ($name -notin @('snes', 'nesgb')) {
+        if ($name -notin @('snes', 'nesgb', 'sega8')) {
             $parameterPattern = "parameter \[1:0\] CORE_PROFILE = 2'd1"
             if ([regex]::Matches($topSource, $parameterPattern).Count -ne 1) {
                 throw 'Expected exactly one default CORE_PROFILE parameter in top_tang_nano20k.v.'
@@ -208,7 +214,32 @@ foreach ($name in $profiles) {
         if ($topFile.Count -ne 1) {
             throw 'Expected exactly one top_tang_nano20k.v entry in PCE_GT_TangNano.gprj.'
         }
-        if ($name -eq 'snes') {
+        if ($name -eq 'sega8') {
+            # smstang has module names in common with the other cores. Start
+            # with a clean file list, not the PC Engine project's HDL.
+            $files = $project.Project.FileList
+            $files.RemoveAll()
+            $sources = @(Get-Content (Join-Path $root 'rtl\sega8\sources.f')) +
+                       @(Get-Content (Join-Path $root 'rtl\sega8\board.f')) +
+                       @("impl/profile-build/$stem.cst", 'constraints/sega8_nano20k.sdc')
+            Copy-Item (Join-Path $root 'constraints\tang_nano20k.cst') $constraintsCopy -Force
+            Add-Content $constraintsCopy 'CLOCK_LOC "clk_serial" BUFS = CLK;'
+            foreach ($source in $sources) {
+                if (-not (Test-Path -LiteralPath (Join-Path $root $source))) {
+                    throw "Missing $source (initialize the pinned smstang submodule)."
+                }
+                $entry = $project.CreateElement('File')
+                $type = switch ([IO.Path]::GetExtension($source)) {
+                    '.cst' { 'file.cst' }
+                    '.sdc' { 'file.sdc' }
+                    default { 'file.verilog' }
+                }
+                $entry.SetAttribute('path', $source)
+                $entry.SetAttribute('type', $type)
+                $entry.SetAttribute('enable', '1')
+                [void]$files.AppendChild($entry)
+            }
+        } elseif ($name -eq 'snes') {
             $topFile[0].SetAttribute('path', 'impl/profile-build/top_tang_nano20k_snes.v')
             $topFile[0].SetAttribute('enable', '1')
 
@@ -437,6 +468,14 @@ foreach ($name in $profiles) {
             $buildConfig['GwSyn_Loop_Limit'] = 8192
         } elseif ($name -eq 'nesgb') {
             $buildConfig['TopModule'] = 'top_tang_nano20k_nesgb'
+        } elseif ($name -eq 'sega8') {
+            $buildConfig['TopModule'] = 'top_tang_nano20k_sega8'
+            $buildConfig['Generate_Plain_Text_Timing_Report'] = $true
+            # A failed run must not pass the slot check with yesterday's image.
+            foreach ($ext in @('fs','bin','tr')) {
+                $previous = Join-Path $root "impl\pnr\$stem.$ext"
+                if (Test-Path $previous) { Remove-Item -LiteralPath $previous -Force }
+            }
         }
         [System.IO.File]::WriteAllText(
             $configCopy,
@@ -469,6 +508,17 @@ foreach ($name in $profiles) {
             }
         }
         $binarySize = (Get-Item $binary).Length
+        if ($name -eq 'sega8' -and ($binarySize -lt 1 -or $binarySize -gt ($flashSlotSize - 32))) {
+            throw "$stem.bin is $binarySize bytes; slot 7 allows 1..1048544 before its manifest."
+        }
+        if ($name -eq 'sega8') {
+            $timing = Get-Content -LiteralPath (Join-Path $pnrDir "$stem.tr") -Raw
+            foreach ($kind in @('Setup', 'Hold')) {
+                if ($timing -notmatch "<Numbers of $kind Violated Endpoints>:\s*0\b") {
+                    throw "$name failed $kind timing. See $pnrDir\$stem.tr. No new profile exported."
+                }
+            }
+        }
         if ($binarySize -gt $flashSlotSize) {
             throw "$stem.bin is $binarySize bytes and exceeds the 1 MiB candidate flash slot."
         }

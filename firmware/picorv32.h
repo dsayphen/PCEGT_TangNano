@@ -55,6 +55,7 @@
 #define CORE_PROFILE_SNES     4u
 #define CORE_PROFILE_NINTENDO8 5u
 #define CORE_PROFILE_MEGADRIVE 6u
+#define CORE_PROFILE_SEGA8     7u
 #define CORE_FEATURE_EXTENDED_SETTINGS (1u << 15)
 #define CORE_EXTENDED_SETTINGS_SUPPORTED \
     ((reg_core_id & CORE_FEATURE_EXTENDED_SETTINGS) != 0)
@@ -125,7 +126,8 @@
 #define OSD_ROWS 20
 
 // ---------------------------------------------------------------------------
-// SNES pad bits, as delivered by rtl/tang/snes_gamepad.v
+// SNES pad bits, as delivered by rtl/tang/dual_gamepad.v (the PC Engine GT
+// pad is reported in the same order: I = A, II = B, Run = Start)
 // ---------------------------------------------------------------------------
 #define JOY_B      0x001
 #define JOY_Y      0x002
@@ -142,6 +144,11 @@
 
 // the combination that brings the menu back over a running game
 #define JOY_MENU   (JOY_SELECT | JOY_START)
+
+// reg_joystick bits above the pad buttons (not returned by joy_raw()).
+// Writing bit 0 selects the controller protocol on the pad pins.
+#define JOY_S2_BUTTON  (1u << 12)   // on-board S2, 1 = pressed
+#define JOY_PCE_PAD    (1u << 13)   // 0 = SNES pad, 1 = PC Engine GT pad
 
 #define DEBUG(...) uart_printf(__VA_ARGS__)
 
@@ -180,7 +187,9 @@ static inline uint32_t time_millis(void) {
 uint32_t joy_raw(void);
 // Debounced / auto-repeating edge reader.  Returns the bits that have just
 // become active since the previous call, including auto-repeat for the d-pad.
+// Also watches S2 and calls controller_toggle() (settings.c) on a press.
 uint32_t joy_edge(void);
+void controller_toggle(void);
 
 // ---- SD card (spi_sd.c) ---------------------------------------------------
 int     sd_init(void);
@@ -200,8 +209,10 @@ static inline void nintendo8_load_start(uint32_t size_bytes, int nes) {
 static inline void pce_load_word(uint32_t w) {
     reg_romload_data = w;
 }
-static inline int pce_load_end(void) {
-    reg_romload_ctrl = 0;
+// A control write with bits 7:0 clear ends the load; bits 15:8 select the
+// Sega 8-bit cartridge board and are zero for every other core.
+static inline int romload_finish(uint32_t ctrl) {
+    reg_romload_ctrl = ctrl;
     uint32_t started = time_millis();
     while (reg_romload_status & 1u) {
         if ((uint32_t)(time_millis() - started) >= 2000u) {
@@ -211,6 +222,12 @@ static inline int pce_load_end(void) {
         }
     }
     return 0;
+}
+static inline int pce_load_end(void) {
+    return romload_finish(0);
+}
+static inline int sega8_load_end(uint8_t mapper) {
+    return romload_finish((uint32_t)mapper << 8);
 }
 
 static inline void pce_pause(int pause) {

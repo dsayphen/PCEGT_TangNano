@@ -5,6 +5,7 @@
 #include "common.h"
 #include "settings.h"
 #include "rom.h"
+#include "osd.h"
 
 // ---------------------------------------------------------------------------
 // Video configuration & Persistence
@@ -30,7 +31,8 @@ int video_is_gameboy(void) {
 }
 
 int video_zoom_count(void) {
-    return video_is_gameboy() || CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ? 2 : 3;
+    return video_is_gameboy() || CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ||
+           CORE_PROFILE_ID == CORE_PROFILE_SEGA8 ? 2 : 3;
 }
 
 int video_is_gbc(void) {
@@ -297,14 +299,15 @@ void video_config_load(void) {
         if (starts_with(line, "reg_video_zoom=")) {
             video_zoom = parse_u8(line + 15);
             if (video_zoom > 2 ||
-                (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE && video_zoom > 1))
+                ((CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ||
+                  CORE_PROFILE_ID == CORE_PROFILE_SEGA8) && video_zoom > 1))
                 video_zoom = 1;
             reg_video_zoom = video_zoom;
         } else if (starts_with(line, "reg_scanline=")) {
             video_scanline = reg_scanline = parse_u8(line + 13);
         } else if (starts_with(line, "color_palette=")) {
             video_color = parse_u8(line + 14) ? 1 : 0;
-            if (CORE_PROFILE_ID != CORE_PROFILE_MEGADRIVE)
+            if (CORE_PROFILE_ID != CORE_PROFILE_MEGADRIVE && CORE_PROFILE_ID != CORE_PROFILE_SEGA8)
                 reg_color_mode = video_color;
         } else if (starts_with(line, "nes_palette=")) {
             unsigned value = parse_u8(line + 12);
@@ -414,7 +417,7 @@ int console_region = CONSOLE_REGION_NTSC_US;
 void audio_apply(void) {
     uint32_t volume = audio_paused ? 0 : (uint32_t)audio_volume;
 
-    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE) {
+    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE || CORE_PROFILE_ID == CORE_PROFILE_SEGA8) {
         reg_audio = volume | ((uint32_t)audio_output_hdmi << 12);
         return;
     }
@@ -516,8 +519,34 @@ void audio_config_save(void) {
 
 #define SYSTEM_CFG_FILE   "/config/system.cfg"
 
+int controller_pce = 0;   // 0 = SNES pad, 1 = PC Engine GT pad (same pins)
+
+static void controller_apply(void) {
+    reg_joystick = (uint32_t)controller_pce;
+}
+
+// S2: switch the pad protocol, remember it for every core and show it.
+void controller_toggle(void) {
+    const char *label;
+
+    controller_pce = !controller_pce;
+    controller_apply();
+    system_config_save();
+
+    label = controller_pce ? "Controller: PC Engine" : "Controller: SNES";
+    if (overlay_status()) {
+        status(label);
+    } else {
+        clear();
+        print_field(1, 10, label, OSD_COLS - 2);
+        overlay(1);
+        delay(800);
+        overlay(0);
+    }
+}
+
 void vdc_options_apply(void) {
-    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE)
+    if (CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE || CORE_PROFILE_ID == CORE_PROFILE_SEGA8)
         return;
     reg_vdc_options = vdc_sprites_double ? 1u : 0u;
 }
@@ -534,12 +563,15 @@ void system_config_load(void) {
     if (f_open(&file, SYSTEM_CFG_FILE, FA_READ) != FR_OK) {
         vdc_options_apply();
         console_region_apply();
+        controller_apply();
         return;
     }
 
     while (f_gets(line, sizeof(line), &file)) {
         if (starts_with(line, "debug_uart="))
             debug_uart = parse_u8(line + 11) ? 1 : 0;
+        else if (starts_with(line, "controller="))
+            controller_pce = starts_with(line + 11, "pce") || line[11] == '1';
         else if (starts_with(line, "cheats="))
             cheats_enabled = parse_u8(line + 7) ? 1 : 0;
         else if (starts_with(line, "cheat_cd="))
@@ -556,6 +588,7 @@ void system_config_load(void) {
     f_close(&file);
     vdc_options_apply();
     console_region_apply();
+    controller_apply();
 }
 
 void system_config_save(void) {
@@ -567,6 +600,7 @@ void system_config_save(void) {
         "# cheats : 0 = off, 1 = PCE / SGX / CD cheats\n"
         "# sprites_double : 0 = 16 sprites/line, 1 = 32 sprites/line\n"
         "# console_region : 0 = NTSC US, 1 = NTSC Japan\n"
+        "# controller : snes = SNES pad, pce = PC Engine GT pad (S2 switches)\n"
         "debug_uart=";
 
     f_mkdir("/config");
@@ -585,5 +619,9 @@ void system_config_save(void) {
     int region_len = u8_to_str(region, (uint8_t)console_region);
     f_write(&file, region, region_len, &bw);
     f_write(&file, "\n", 1, &bw);
+    if (controller_pce)
+        f_write(&file, "controller=pce\n", 15, &bw);
+    else
+        f_write(&file, "controller=snes\n", 16, &bw);
     f_close(&file);
 }

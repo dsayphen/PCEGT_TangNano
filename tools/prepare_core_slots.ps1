@@ -3,6 +3,7 @@ param(
     [string]$OutputDirectory,
     [switch]$CombinedImage,
     [switch]$MegaDriveOnly,
+    [switch]$Sega8Only,
     [switch]$SnesOnly
 )
 
@@ -40,12 +41,14 @@ $profiles = @(
     @{ Name = 'snes'; Id = 4; Slot = 3; Label = 'Nintendo' },
     @{ Name = 'nesgb'; Id = 5; Slot = 4; Label = 'Nintendo 8-bit' }
 )
-if ($MegaDriveOnly -and $SnesOnly) {
-    throw '-MegaDriveOnly and -SnesOnly are mutually exclusive.'
+if (@($MegaDriveOnly, $Sega8Only, $SnesOnly).Where({ $_ }).Count -gt 1) {
+    throw 'Select only one individual slot.'
 }
-if ($MegaDriveOnly -or $SnesOnly) {
-    if ($CombinedImage) { throw '-MegaDriveOnly cannot be combined with -CombinedImage (slot 5 contains firmware).' }
-    if ($MegaDriveOnly) {
+if ($MegaDriveOnly -or $Sega8Only -or $SnesOnly) {
+    if ($CombinedImage) { throw 'Individual slots cannot be combined with -CombinedImage (slot 5 contains firmware).' }
+    if ($Sega8Only) {
+        $profiles = @(@{ Name = 'sega8'; Id = 7; Slot = 7; Label = 'Sega 8-bit' })
+    } elseif ($MegaDriveOnly) {
         $profiles = @(@{ Name = 'megadrive'; Id = 6; Slot = 6; Label = 'Mega Drive experimental' })
     } else {
         $profiles = @(@{ Name = 'snes'; Id = 4; Slot = 3; Label = 'Nintendo' })

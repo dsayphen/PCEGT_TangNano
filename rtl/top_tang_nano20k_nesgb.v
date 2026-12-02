@@ -40,7 +40,7 @@ module top_tang_nano20k_nesgb (
     output wire        hp_din,
     output wire        pad_clk,
     output wire        pad_latch,
-    input  wire        pad_data
+    input  wire [3:0]  pad_data
 );
 
 localparam integer MCLK_HZ = 21_600_000;
@@ -102,7 +102,7 @@ always @(posedge mclk) begin
     s2_sync <= {s2_sync[1:0], s2};
 end
 wire button_reset = s1_sync[2];
-wire button_select = s2_sync[2];
+wire button_pad_type = s2_sync[2];
 
 wire reconfig_pull_low;
 wire reconfig_pin_high;
@@ -121,13 +121,17 @@ wire [23:0] osd_rgb;
 wire osd_text;
 wire osd_active;
 wire [11:0] pad_buttons;
-wire [11:0] menu_buttons = pad_buttons |
-                           {3'b000, button_select, 8'b0000_0000};
+wire [11:0] menu_buttons = pad_buttons;
 wire [11:0] game_buttons = osd_active ? 12'd0 : pad_buttons;
+wire pad_type;
+// NES/GB A and B: SNES pad B/A -> A, Y/X -> B; PC Engine GT pad I -> A, II -> B.
+wire console_a = game_buttons[8] | (game_buttons[0] & !pad_type);
+wire console_b = game_buttons[1] | game_buttons[9] | (game_buttons[0] & pad_type);
 
-snes_gamepad u_pad (
+dual_gamepad #(.CLOCK_HZ(MCLK_HZ)) u_pad (
     .clk      (mclk),
     .resetn   (sys_resetn),
+    .pce_mode (pad_type),
     .pad_latch(pad_latch),
     .pad_clk  (pad_clk),
     .pad_data (pad_data),
@@ -201,6 +205,8 @@ iosys #(
     .osd_text            (osd_text),
     .osd_active          (osd_active),
     .joy1                (menu_buttons),
+    .pad_button          (button_pad_type),
+    .pad_type            (pad_type),
     .ld_wr               (ld_wr),
     .ld_addr             (ld_addr),
     .ld_data             (ld_data),
@@ -374,9 +380,7 @@ always @(posedge mclk) begin
         nes_loader_ready <= 1'b1;
 
     if (joypad_out[0])
-        joypad_bits <= {game_buttons[7:2],
-                        game_buttons[1] | game_buttons[9],
-                        game_buttons[0] | game_buttons[8]};
+        joypad_bits <= {game_buttons[7:2], console_b, console_a};
     if (!joypad_clock[0] && joypad_clock_r[0])
         joypad_bits <= {1'b1, joypad_bits[7:1]};
     joypad_clock_r <= joypad_clock;
@@ -466,10 +470,7 @@ wire [7:0] gb_pal_data;
 wire [15:0] gb_audio_l;
 wire [15:0] gb_audio_r;
 // gbc_core order: {Start, Select, B, A, Down, Up, Left, Right}.
-// SNES B/A -> GB A, SNES Y/X -> GB B.
-wire [7:0] gb_key = {game_buttons[3], game_buttons[2],
-                     (game_buttons[1] | game_buttons[9]),
-                     (game_buttons[0] | game_buttons[8]),
+wire [7:0] gb_key = {game_buttons[3], game_buttons[2], console_b, console_a,
                      game_buttons[5], game_buttons[4],
                      game_buttons[6], game_buttons[7]};
 

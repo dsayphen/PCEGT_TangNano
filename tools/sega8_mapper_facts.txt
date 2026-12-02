@@ -1,0 +1,144 @@
+# Sega 8-bit cartridge boards that MAME's software lists do not describe.
+#
+# Facts (CRC32 of the headerless ROM image, board type and the Game Gear
+# "SMS mode" pin) were collected from the game_list[] table of Genesis Plus GX
+# core/cart_hw/sms_cart.c, ekeeke/Genesis-Plus-GX commit
+# a04c0d11de1269ad393a61dd8aaea28710909de1. No code was copied.
+#
+# tools/gen_sega8_mapper_db.py merges this file with MAME hash/sms.xml and
+# hash/gamegear.xml; an entry here wins over MAME for the same CRC.
+#
+# Columns: CRC32, board (see SEGA8_MAPPER_* in firmware/sega8_mapper.h),
+# "sms" when a Game Gear cartridge forces Master System mode, then the title.
+23BAC434  sega            -    Shining Force Gaiden - Final Conflict (JP) [T-Eng]
+445525E2  msx8k           -    Penguin Adventure (KR)
+83F0EEDE  msx8k           -    Street Master (KR)
+A05258F5  msx8k           -    Wonsiin (KR)
+06965ED9  msx8k           -    F-1 Spirit - The way to Formula-1 (KR)
+77EFE84A  msx8k           -    Cyborg Z (KR)
+F89AF3CC  msx8k           -    Knightmare II: The Maze of Galious (KR)
+9195C34C  msx8k           -    Super Boy 3 (KR)
+E316C06D  nemesis         -    Nemesis (KR)
+0A77FA5E  msx8k           -    Nemesis 2 (KR)
+5E7B18C8  msx16k          sms  Wonder Kid [Proto]
+192949D5  janggun         -    Janggun-ui Adeul (KR)
+89B79E77  korean          -    Dodgeball King (KR)
+929222C4  korean          -    Jang Pung II (KR)
+18FB98A3  korean          -    Jang Pung 3 (KR)
+97D03541  korean          -    Sangokushi 3 (KR)
+76C5BDFB  korean_v2       sms  Jang Pung II [SMS-GG] (KR)
+01A2D595  korean_v2       sms  Street Battle [Proto] [SMS-GG] (US)
+9FA727A0  korean_v2       sms  Street Hero [Proto 0] [SMS-GG] (US)
+FB481971  korean_v2       sms  Street Hero [Proto 1] [SMS-GG] (US)
+A67F2A5C  4pak            -    4-Pak All Action (KR)
+98AF0236  hicom           -    Hi-Com 3-in-1 The Best Game Collection (Vol. 1) (KR)
+6EBFE1C3  hicom           -    Hi-Com 3-in-1 The Best Game Collection (Vol. 2) (KR)
+81A36A4F  hicom           -    Hi-Com 3-in-1 The Best Game Collection (Vol. 3) (KR)
+8D2D695D  hicom           -    Hi-Com 3-in-1 The Best Game Collection (Vol. 4) (KR)
+82C09B57  hicom           -    Hi-Com 3-in-1 The Best Game Collection (Vol. 5) (KR)
+4088EEB4  hicom           -    Hi-Com 3-in-1 The Best Game Collection (Vol. 6) (KR)
+FBA94148  hicom           -    Hi-Com 8-in-1 The Best Game Collection (Vol. 1) (KR)
+8333C86E  hicom           -    Hi-Com 8-in-1 The Best Game Collection (Vol. 2) (KR)
+00E9809F  hicom           -    Hi-Com 8-in-1 The Best Game Collection (Vol. 3) (KR)
+BA5EC0E3  korean188       -    128 Hap (KR)
+380D7400  korean188       -    Game Mo-eumjip 188 Hap [v0] (KR)
+C76601E0  korean188       -    Game Mo-eumjip 188 Hap [v1] (KR)
+38B3A72F  multi8k         -    Game Chongjiphap 200 (KR)
+D3056492  multi8k         -    Super Game 270 Hap ~ Jaemissneun-270 (KR)
+AB07ECD4  multi8k         -    Super Game World 260 Hap (KR)
+0CDE0938  multi8k         -    Super Game World 30 Hap [v0] (KR)
+E6AD4D4B  multi8k         -    Super Game World 30 Hap [v1] (KR)
+C29BB8CD  multi8k         -    Super Game World 75 Hap (KR)
+660BF6EC  multi8k         -    Super Multi Game - Super 75 in 1 (KR)
+EB7790DE  multi8k         -    Super Multi Game - Super 125 in 1 (KR)
+EDB13847  multi2x16k_v1   -    Super Game 45 (KR)
+A841C0B7  multi2x16k_v2   -    Super Game 52 Hap (KR)
+4E202AA2  multi2x16k_v2   -    Super Game 180 (KR)
+BA5D2776  multi2x16k_v2   -    Super Game 200 (KR)
+F60E71EC  multi16k32k_v1  -    Jaemiissneun Game Mo-eumjip 42 Hap [SMS-MD] (KR)
+53904167  multi16k32k_v1  -    Jaemiissneun Game Mo-eumjip 65 Hap [SMS-MD] (KR)
+7F667485  multi16k32k_v1  -    Mega Mode Super Game 138 [SMS-MD] (KR)
+C0AC6956  multi16k32k_v1  -    Pigu-Wang 7 Hap - Jaemiiss-neun Game Mo-eumjip (KR)
+919B4B6E  multi16k32k_v2  -    Mega Mode Super Game 30 [SMS-MD] (KR)
+4342DB9D  multi32k        -    11 Hap Gam-Boy (KR)
+1B8956D1  multi32k16k     -    Super Game 150 (KR)
+D9EF7D69  multi32k16k     -    Super Game 270 (KR)
+E6C9C046  zemina4x8k      -    Zemina Best 25 (KR)
+D8169FE2  zemina4x8k      -    Zemina Best 39 (KR)
+3C339D9E  zemina4x8k      -    Zemina Best 88 (KR)
+7CD51467  zemina16k32k    -    Zemina 4-in-1 (Q-Bert, Sports 3, Gulkave, Pooyan) (KR)
+1B3E032E  hwasung         -    2 Hap in 1 (Moai-ui bomul, David-2) (KR)
+29822980  codemasters     -    Cosmic Spacehead
+8813514B  codemasters     -    Excellent Dizzy Collection, The [Proto]
+B9664AE1  codemasters     -    Fantastic Dizzy
+A577CE46  codemasters     -    Micro Machines
+EA5C3A6F  codemasters     -    Dinobasher - Starring Bignose the Caveman [Proto]
+AA140C9C  codemasters     sms  Excellent Dizzy Collection, The [SMS-GG]
+C888222B  codemasters     sms  Fantastic Dizzy [SMS-GG]
+6CAA625B  codemasters     -    Cosmic Spacehead [GG]
+152F0DCC  codemasters     -    Drop Zone
+5E53C7F7  codemasters     -    Ernie Els Golf
+D9A7F170  codemasters     -    Man Overboard!
+F7C524F6  codemasters     -    Micro Machines [GG]
+C21E6CD0  codemasters     -    Micro Machines [GG] [Proto]
+DBE8895C  codemasters     -    Micro Machines 2 - Turbo Tournament
+C1756BEE  codemasters     -    Pete Sampras Tennis
+C597BA5D  codemasters     -    Pete Sampras Tennis (US)
+72981057  codemasters     -    CJ Elephant Fugitive
+3ACE6335  codemasters     -    CJ Elephant Fugitive [Proto]
+2306AAF4  codemasters     -    Dinobasher - Starring Bignose the Caveman [GG] [Proto]
+36EBCD6D  eeprom          -    Majors Pro Baseball
+2DA8E943  eeprom          -    Pro Yakyuu GG League
+3D8D0DD6  eeprom          -    World Series Baseball [v0]
+BB38CFD7  eeprom          -    World Series Baseball [v1]
+578A8A38  eeprom          -    World Series Baseball '95
+08BF3DE3  none            -    Alibaba and 40 Thieves (KR)
+643B6B76  none            -    Block Hole (KR)
+59840FD6  sega            sms  Castle of Illusion - Starring Mickey Mouse [SMS-GG]
+CC521975  sega            sms  Cave Dude [Proto] [SMS-GG]
+1D93246E  sega            sms  Olympic Gold [A][SMS-GG]
+A2F9C7AF  sega            sms  Olympic Gold [B][SMS-GG]
+01EAB89D  sega            sms  Out Run Europa [SMS-GG]
+F037EC00  sega            sms  Out Run Europa (US) [SMS-GG]
+E5F789B9  sega            sms  Predator 2 [SMS-GG]
+311D2863  sega            sms  Prince of Persia [A][SMS-GG]
+45F058D6  sega            sms  Prince of Persia [B][SMS-GG]
+56201996  sega            sms  R.C. Grand Prix [SMS-GG]
+10DBBEF4  sega            sms  Super Kick Off [SMS-GG]
+C8381DEF  sega            sms  Taito Chase H.Q [SMS-GG]
+DA8E95A9  sega            sms  WWF Wrestlemania Steel Cage Challenge [SMS-GG]
+6630E5FD  sega            sms  Aerial Assault (TW) [SMS-GG]
+6F8E46CF  sega            sms  Alex Kidd in Miracle World (TW) [SMS-GG]
+5E4B454E  sega            sms  Argos no Juujiken (TW) [SMS-GG]
+98F64975  sega            sms  Black Belt (TW) [SMS-GG]
+9942B69B  sega            sms  Castle of Illusion - Starring Mickey Mouse (J) [SMS-GG]
+55F929CE  sega            sms  Choplifter (TW) [SMS-GG]
+AD9FF469  sega            sms  Cyber Shinobi, The (TW) [SMS-GG]
+FB163003  sega            sms  Doki Doki Penguin Land - Uchuu-Daibouken (TW) [SMS-GG]
+F4F848C2  sega            sms  Double Dragon (TW) [SMS-GG]
+96E16FE4  sega            sms  E-SWAT [v1] (TW) [SMS-GG]
+B948752E  sega            sms  Final Bubble Bobble (TW) [SMS-GG]
+44136A72  sega            sms  Forgotten Worlds (TW) [SMS-GG]
+6FE448A5  sega            sms  Great Basketball (TW) [SMS-GG]
+B6207F0D  sega            sms  Hokuto no Ken (TW) [SMS-GG]
+4762E022  sega            sms  Kung Fu Kid (TW) [SMS-GG]
+7EAED675  sega            sms  Lord of Sword (TW) [SMS-GG]
+3382D73F  sega            sms  Olympic Gold (TW) [SMS-GG]
+354BEE78  sega            sms  Paperboy [v1] (TW) [SMS-GG]
+CAFD2D83  sega            sms  Prince of Persia (TW) [SMS-GG]
+CACDF759  sega            sms  Quartet (TW) [SMS-GG]
+E532716F  sega            sms  R-Type (TW) [SMS-GG]
+9C76FB3A  sega            sms  Rastan Saga (J) [SMS-GG]
+7D59283B  sega            sms  Scramble Spirits (TW) [SMS-GG]
+89EFCC22  sega            sms  Secret Command (TW) [SMS-GG]
+D0263024  sega            sms  Seishun Scandal (TW) [SMS-GG]
+AB67C6BD  sega            sms  Shadow Dancer - The Secret Of Shinobi (TW) [SMS-GG]
+AC2EA669  sega            sms  Shadow of the Beast (TW) [SMS-GG]
+63A7F906  sega            sms  Strider (TW) [SMS-GG]
+D282EF71  sega            sms  Submarine Attack (TW) [SMS-GG]
+7BB81E3D  sega            sms  Taito Chase H.Q (J) [SMS-GG]
+98CF1254  sega            sms  Thunder Blade (TW) [SMS-GG]
+FAB6F52F  none            -    BOom (v1.0)
+143AB50B  none            -    BOom (v1.1)
+276AA542  none            -    Sega Graphic Board v2.0 Software (Prototype)
+48D44A13  none            -    BIOS (J)

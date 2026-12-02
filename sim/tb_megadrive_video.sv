@@ -14,7 +14,8 @@ module tb_megadrive_video;
     wire osd_de, hs, vs, de;
     wire [23:0] out_rgb;
     megadrive_video dut (
-        .clk(clk), .resetn(resetn), .ce(ce), .hblank(hblank), .vblank(vblank),         .rgb(rgb), .v30(1'b0), .pal(1'b0),
+        .clk(clk), .resetn(resetn), .ce(ce), .hblank(hblank), .vblank(vblank),
+        .rgb(rgb), .active_top(6'd16), .pal(1'b0),
         .clk_pixel(clk_pixel), .pixel_resetn(resetn), .zoom(zoom), .scanline(scanline),
         .overlay(overlay), .overlay_rgb(overlay_rgb), .osd_x(osd_x), .osd_y(osd_y), .osd_de(osd_de),
         .out_rgb(out_rgb), .hs(hs), .vs(vs), .de(de), .pixel_x(pixel_x), .pixel_y(pixel_y)

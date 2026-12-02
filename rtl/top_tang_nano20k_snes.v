@@ -49,7 +49,7 @@ module top_tang_nano20k_snes #(
     output wire       hp_din,
     output wire       pad_clk,
     output wire       pad_latch,
-    input  wire       pad_data
+    input  wire [3:0] pad_data
 );
 
 localparam integer MCLK_HZ = 21_600_000;
@@ -109,7 +109,7 @@ always @(posedge mclk) begin
     s2_sync <= {s2_sync[1:0], s2};
 end
 wire button_reset = s1_sync[2];
-wire button_select = s2_sync[2];
+wire button_pad_type = s2_sync[2];
 
 wire reconfig_pull_low;
 wire reconfig_pin_high;
@@ -128,13 +128,14 @@ wire [23:0] osd_rgb;
 wire        osd_text;
 wire        osd_active;
 wire [11:0] pad_buttons;
-wire [11:0] menu_buttons = pad_buttons |
-                           {3'b000, button_select, 8'b0000_0000};
+wire [11:0] menu_buttons = pad_buttons;
 wire [11:0] game_buttons = osd_active ? 12'd0 : pad_buttons;
+wire        pad_type;
 
-snes_gamepad u_pad (
+dual_gamepad #(.CLOCK_HZ(MCLK_HZ)) u_pad (
     .clk      (mclk),
     .resetn   (sys_resetn),
+    .pce_mode (pad_type),
     .pad_latch(pad_latch),
     .pad_clk  (pad_clk),
     .pad_data (pad_data),
@@ -221,6 +222,8 @@ iosys #(
     .osd_text            (osd_text),
     .osd_active          (osd_active),
     .joy1                (menu_buttons),
+    .pad_button          (button_pad_type),
+    .pad_type            (pad_type),
     .ld_wr               (ld_wr),
     .ld_addr             (ld_addr),
     .ld_data             (ld_data),

@@ -31,7 +31,9 @@
 //   0x0200_0030                  ROM load control  (1 = start, 0 = finish)
 //   0x0200_0034                  ROM load data     (4 bytes, little endian)
 //   0x0200_0038                  ROM image size in bytes
-//   0x0200_0040                  joypad, read only
+//   0x0200_0040                  joypad: read bits 11:0 buttons, bit 12 S2 button,
+//                                bit 13 controller type; write bit 0 = controller
+//                                type (0 = SNES pad, 1 = PC Engine GT pad)
 //   0x0200_0044                  video zoom mode (0=2x, 1=stretch)
 //   0x0200_0048                  scanline strength (0/1/2/3 = 0/25/50/100%)
 //   0x0200_0050                  milliseconds since reset, read only
@@ -97,6 +99,11 @@ module iosys #(
     // SNES bit order: 0:B 1:Y 2:Select 3:Start 4:Up 5:Down 6:Left 7:Right
     //                 8:A 9:X 10:L 11:R
     input  wire [11:0] joy1,
+    // on-board S2 button (synchronised, 1 = pressed), read back in bit 12
+    input  wire        pad_button,
+    // controller protocol on the pad pins, see rtl/tang/dual_gamepad.v.
+    // Not cleared by resetn so a console reset keeps the selected pad.
+    output reg         pad_type,
 
     // ---- HuCard ROM write port (same shape as rom_loader.v) --------------
     output reg         ld_wr,
@@ -112,6 +119,7 @@ module iosys #(
     output reg         sgx_mode,
     output reg         cd_mode,
     output reg         rom_pop,
+    output reg  [7:0]  rom_mapper,     // firmware cartridge type, written with the finish command
 
     // ---- video scaler control ---------------------------------------------
     // 0 = 2x integer, 1 = stretch, 2 = bilinear stretch
@@ -231,6 +239,7 @@ module iosys #(
 );
 
 initial audio_hdmi = 1'b0;
+initial pad_type = 1'b0;
 
 /* verilator lint_off PINMISSING */
 /* verilator lint_off WIDTHTRUNC */
@@ -550,7 +559,7 @@ assign mem_rdata = ram_sel      ? rv_rdata :
                                      (RECONFIG_OUTPUT_TEST ? 32'h00000800 : 32'd0)) :
                    flash_data_sel ? {24'd0, flash_pio_data} :
                    reconfig_sel ? {16'd0, RECONFIG_PIN, 6'd0, reconfig_pin_sync[1], reconfig_pull_low} :
-                   joy_sel      ? {20'b0, joy1} :
+                   joy_sel      ? {18'b0, pad_type, pad_button, joy1} :
                    zoom_sel     ? {30'b0, video_zoom} :
                    scan_sel     ? {30'b0, scanline} :
                    uart_div_sel ? uart_div_do :
@@ -897,6 +906,7 @@ always @(posedge clk) begin
             cd_mode       <= 1'b0;
             nes_mode      <= mem_wdata[2];
             sgx_mode      <= mem_wdata[1];
+            rom_mapper    <= 8'd0;
             rl_addr       <= 23'd0;
             rl_cnt        <= 3'd0;
             rl_finishing  <= 1'b0;
@@ -907,11 +917,15 @@ always @(posedge clk) begin
         end else if (mem_wdata[7:0] == 8'd0) begin
             rl_finishing <= 1'b1;
             rl_timeout   <= 20'd0;
+            rom_mapper   <= mem_wdata[15:8];
         end
     end
 
     if (rl_size_sel && (mem_wstrb != 4'b0))
         rl_size <= mem_wdata;
+
+    if (joy_sel && mem_wstrb[0])
+        pad_type <= mem_wdata[0];
 
     if (zoom_sel && (mem_wstrb != 4'b0))
         video_zoom <= mem_wdata[1:0];
@@ -936,6 +950,7 @@ always @(posedge clk) begin
             rl_reboot_pending <= 1'b1;
             cd_mode           <= 1'b0;
             nes_mode          <= 1'b0;
+            rom_mapper        <= 8'd0;
         end
         if (mem_wdata[4]) begin
             loading      <= 1'b0;
@@ -1016,6 +1031,7 @@ always @(posedge clk) begin
         sgx_mode     <= 1'b0;
         cd_mode      <= 1'b0;
         rom_pop      <= 1'b0;
+        rom_mapper   <= 8'd0;
         video_zoom   <= 2'd1;      // stretch, matches the previous fixed behaviour
         scanline     <= 2'd0;      // off, matches the previous fixed behaviour
         game_pause   <= 1'b0;

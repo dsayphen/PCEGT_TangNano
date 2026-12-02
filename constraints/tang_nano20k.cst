@@ -97,13 +97,20 @@ IO_PORT "hp_ws" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 IO_LOC  "hp_bck" 56;
 IO_PORT "hp_bck" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 
-// external SNES style game pad (3.3 V only!)
-//   pin 27 -> pad CLOCK
-//   pin 28 -> pad LATCH
-//   pin 25 <- pad DATA (pulled up on chip)
+// external game pad (3.3 V only!), SNES or PC Engine GT, S2 selects
+//   pin 27 -> SNES CLOCK / GT SEL
+//   pin 28 -> SNES LATCH / GT CLR
+//   pin 25 <- SNES DATA  / GT D0 (pulled up on chip)
+//   pin 26 <- GT D1, pin 30 <- GT D2, pin 31 <- GT D3 (pulled up on chip)
 IO_LOC  "pad_clk" 27;
 IO_PORT "pad_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 IO_LOC  "pad_latch" 28;
 IO_PORT "pad_latch" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
-IO_LOC  "pad_data" 25;
-IO_PORT "pad_data" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "pad_data[0]" 25;
+IO_PORT "pad_data[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "pad_data[1]" 26;
+IO_PORT "pad_data[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "pad_data[2]" 30;
+IO_PORT "pad_data[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "pad_data[3]" 31;
+IO_PORT "pad_data[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP;

@@ -87,10 +87,10 @@ module top_tang_nano20k #(
     output wire        hp_ws,
     output wire        hp_din,
 
-    // external SNES style game pad
+    // external game pad, SNES or PC Engine GT (S2 selects, see dual_gamepad.v)
     output wire        pad_clk,
     output wire        pad_latch,
-    input  wire        pad_data
+    input  wire [3:0]  pad_data
 );
 
 // UART baud rate.  115200 works with any host; the BL616 bridge on the board
@@ -187,7 +187,7 @@ always @(posedge clk_sys) begin
     s2_sync <= {s2_sync[1:0], s2};
 end
 wire btn_reset = s1_sync[2];
-wire btn_select = s2_sync[2];
+wire btn_pad_type = s2_sync[2];
 
 // ===========================================================================
 // ROM loaders (menu softcore + UART fallback) and SDRAM
@@ -290,7 +290,8 @@ wire [9:0]  osd_y;
 wire        osd_de;
 
 wire [11:0] pad_btn;
-wire [11:0] menu_btn = pad_btn | {3'b000, btn_select, 8'b0000_0000};
+wire [11:0] menu_btn = pad_btn;
+wire        pad_type;
 wire        sdram_init_done;
 
 // DAT1 / DAT2 are unused in SPI mode and must be held high, DAT3 is the chip
@@ -344,6 +345,8 @@ iosys #(
     .osd_active       (osd_active),
 
     .joy1             (menu_btn),
+    .pad_button       (btn_pad_type),
+    .pad_type         (pad_type),
 
     .ld_wr            (rv_ld_wr),
     .ld_addr          (rv_ld_addr),
@@ -792,9 +795,10 @@ pce_core #(
 // While the menu is on screen the pad drives the menu only, so a game that is
 // already running does not see the button presses used to navigate it.
 // ===========================================================================
-snes_gamepad u_pad (
+dual_gamepad #(.CLOCK_HZ(CLK_SYS_HZ)) u_pad (
     .clk       (clk_sys),
     .resetn    (sys_resetn),
+    .pce_mode  (pad_type),
     .pad_latch (pad_latch),
     .pad_clk   (pad_clk),
     .pad_data  (pad_data),

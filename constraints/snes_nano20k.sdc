@@ -13,6 +13,6 @@ set_multicycle_path 2 -hold -start -from [get_clocks {fclk}] -to [get_clocks {mc
 set_false_path -from [get_ports {s1}]
 set_false_path -from [get_ports {s2}]
 set_false_path -from [get_ports {uart_rx}]
-set_false_path -from [get_ports {pad_data}]
+set_false_path -from [get_ports {pad_data[*]}]
 report_timing -setup -max_paths 100 -max_common_paths 1
 report_timing -hold -max_paths 25 -max_common_paths 1

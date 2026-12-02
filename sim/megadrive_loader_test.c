@@ -47,11 +47,18 @@ static uint8_t image_byte(uint32_t offset) {
     return (uint8_t)(offset * 17u + 3u);
 }
 FRESULT f_open(FIL *file, const TCHAR *path, BYTE mode) {
-    (void)path; (void)mode;
+    (void)mode;
+    if (starts_with(path, "/config/"))
+        return FR_NO_FILE; // No per-game pad configuration in this fixture.
     opened++;
     position = 0;
     file->obj.objsize = image_size;
     return open_failure ? FR_DISK_ERR : FR_OK;
+}
+TCHAR *f_gets(TCHAR *buffer, int count, FIL *file) {
+    (void)buffer; (void)count; (void)file;
+    check(0, 109);
+    return 0;
 }
 FRESULT f_close(FIL *file) {
     (void)file;

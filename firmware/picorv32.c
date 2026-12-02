@@ -180,6 +180,8 @@ void delay(int ms) {
 //
 // joy_edge() reports buttons that have just been pressed.  The four d-pad
 // directions auto-repeat so that holding a direction scrolls the file list.
+// It also debounces the on-board S2 button, which switches the controller
+// protocol between SNES and PC Engine GT pads.
 // ===========================================================================
 uint32_t joy_raw(void) {
     return reg_joystick & 0xfff;
@@ -187,15 +189,33 @@ uint32_t joy_raw(void) {
 
 #define REPEAT_DELAY  380       // ms before auto-repeat starts
 #define REPEAT_PERIOD  90       // ms between repeats
+#define S2_DEBOUNCE    30       // ms S2 must stay stable
+
+static void s2_poll(uint32_t t) {
+    static uint32_t stable = 0, last = 0, since = 0;
+    uint32_t s2 = reg_joystick & JOY_S2_BUTTON;
+
+    if (s2 != last) {
+        last = s2;
+        since = t;
+    } else if (s2 != stable && (uint32_t)(t - since) >= S2_DEBOUNCE) {
+        stable = s2;
+        if (s2)
+            controller_toggle();
+    }
+}
 
 uint32_t joy_edge(void) {
     static uint32_t prev = 0;
     static uint32_t repeat_at = 0;
     static uint32_t held = 0;
 
+    uint32_t t = time_millis();
+    s2_poll(t);
+
     uint32_t now = joy_raw();
     uint32_t edge = now & ~prev;
-    uint32_t t = time_millis();
+    t = time_millis();
 
     uint32_t dpad = now & (JOY_UP | JOY_DOWN | JOY_LEFT | JOY_RIGHT);
     if (dpad == 0) {

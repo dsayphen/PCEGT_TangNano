@@ -370,7 +370,8 @@ static void video_menu(int in_game) {
     static const char *back_label = "Back";
     int active = 0;
     const int simple_video = CORE_PROFILE_ID == CORE_PROFILE_SNES ||
-                             CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE;
+                             CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ||
+                             CORE_PROFILE_ID == CORE_PROFILE_SEGA8;
     const int n_items = simple_video ? 3 : 4;
     const int first_row = in_game ? 9 : 8;
 
@@ -423,11 +424,12 @@ static void audio_menu(int in_game) {
     static const uint8_t pce_game_items[] = { 0, 1, 2, 6 };
     static const uint8_t pce_browser_items[] = { 0, 1, 2, 3, 4, 5, 6 };
     int active = 0;
-    const int snes_profile = CORE_PROFILE_ID == CORE_PROFILE_SNES;
-    const int md_profile = CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE;
-    const uint8_t *items = (md_profile || snes_profile) ? (in_game ? snes_game_items : snes_browser_items)
+    const int simple_audio = CORE_PROFILE_ID == CORE_PROFILE_SNES ||
+                             CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE ||
+                             CORE_PROFILE_ID == CORE_PROFILE_SEGA8;
+    const uint8_t *items = simple_audio ? (in_game ? snes_game_items : snes_browser_items)
                                         : (in_game ? pce_game_items : pce_browser_items);
-    const int n_items = (md_profile || snes_profile) ? (in_game ? 2 : 3) : (in_game ? 4 : 7);
+    const int n_items = simple_audio ? (in_game ? 2 : 3) : (in_game ? 4 : 7);
     const int first_row = in_game ? 9 : 8;
 
     menu_header("Audio Settings", in_game, MENU_FRAME_WIDTH);
@@ -521,17 +523,18 @@ int pause_menu(void) {
     };
     int active = 0;
     const int md_profile = CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE;
-    const int snes_profile = CORE_PROFILE_ID == CORE_PROFILE_SNES || md_profile;
+    const int simple_menu = CORE_PROFILE_ID == CORE_PROFILE_SNES || md_profile ||
+                            CORE_PROFILE_ID == CORE_PROFILE_SEGA8;
     const int snes_items[5] = {0, 2, 3, 5, 6};
     const int md_items[6] = {0, 1, 2, 3, 5, 6};
     const int *profile_items = md_profile ? md_items : snes_items;
-    const int n_items = md_profile ? 6 : snes_profile ? 5 : 7;
+    const int n_items = md_profile ? 6 : simple_menu ? 5 : 7;
     const int first_row = 9;
     const int has_cheats = CORE_PROFILE_ID == CORE_PROFILE_PCE ||
                            CORE_PROFILE_ID == CORE_PROFILE_SGX ||
                            CORE_PROFILE_ID == CORE_PROFILE_CD;
 
-    if (!snes_profile)
+    if (!simple_menu)
         vdc_timing_dump();
     audio_paused = 1;
     audio_apply();
@@ -541,7 +544,7 @@ int pause_menu(void) {
 
     for (;;) {
         for (int i = 0; i < n_items; i++) {
-            int item = snes_profile ? profile_items[i] : i;
+            int item = simple_menu ? profile_items[i] : i;
             cursor(4, first_row + i);
             putchar(i == active ? '>' : ' ');
 
@@ -583,7 +586,7 @@ int pause_menu(void) {
         selection_row(first_row + active);
 
         uint32_t e = joy_edge();
-        int command = snes_profile ? profile_items[active] : active;
+        int command = simple_menu ? profile_items[active] : active;
         if (e & JOY_UP) {
             active = active ? active - 1 : n_items - 1;
         } else if (e & JOY_DOWN) {
@@ -606,7 +609,7 @@ int pause_menu(void) {
             overlay(0);
             return 0;
         } else if ((e & JOY_A) && command == 6) {
-            if (CORE_PROFILE_ID != CORE_PROFILE_MEGADRIVE)
+            if (!md_profile && CORE_PROFILE_ID != CORE_PROFILE_SEGA8)
                 cheats_clear();
             overlay(0);
             clear();
@@ -645,19 +648,22 @@ void options_menu(void) {
         "Cheats: ", "Sprites: ", "Choose core >", "Back", "Region: "
     };
     const int snes_items[6] = {0, 1, 2, 7, 5, 6};
-    const int snes_profile = CORE_PROFILE_ID == CORE_PROFILE_SNES ||
-                             CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE;
+    // The Sega 8-bit board profile has no debug UART or region control.
+    const int sega8_items[4] = {0, 1, 5, 6};
+    const int *profile_items = CORE_PROFILE_ID == CORE_PROFILE_SEGA8 ? sega8_items :
+                              (CORE_PROFILE_ID == CORE_PROFILE_SNES ||
+                               CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE) ? snes_items : NULL;
     const int region_supported =
         CORE_PROFILE_ID == CORE_PROFILE_MEGADRIVE &&
         CORE_EXTENDED_SETTINGS_SUPPORTED;
-    const int n_items = snes_profile ? 6 : 7;
+    const int n_items = profile_items == sega8_items ? 4 : profile_items ? 6 : 7;
     int active = 0;
 
     menu_header("Options", 0, MENU_FRAME_WIDTH);
 
     for (;;) {
         for (int i = 0; i < n_items; i++) {
-            int item = snes_profile ? snes_items[i] : i;
+            int item = profile_items ? profile_items[i] : i;
             cursor(4, 8 + i);
             putchar(i == active ? '>' : ' ');
 
@@ -693,7 +699,7 @@ void options_menu(void) {
                 print_field(6, 8 + i, items[item], 20);
             }
         }
-        int command = snes_profile ? snes_items[active] : active;
+        int command = profile_items ? profile_items[active] : active;
         selection_row(8 + active);
         print_field(1, ROW_STATUS,
                     command == 7 && !region_supported

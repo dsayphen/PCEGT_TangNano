@@ -7,8 +7,11 @@ module tb_nintendo_iosys;
     reg [3:0] strobes = 0;
     wire [6:0] colors;
     wire [1:0] region;
+    reg s2 = 0;
+    wire pad_type;
     iosys #(.CORE_ID(16'd5)) dut (
-        .clk(clk), .resetn(resetn), .nintendo_color(colors), .console_region(region)
+        .clk(clk), .resetn(resetn), .nintendo_color(colors), .console_region(region),
+        .joy1(12'h0a5), .pad_button(s2), .pad_type(pad_type)
     );
     initial begin
         force dut.mem_valid = valid;
@@ -46,6 +49,23 @@ module tb_nintendo_iosys;
         @(negedge clk);
         if (dut.color_mode !== 1 || colors !== 7'h70)
             $fatal(1, "FAILED legacy color register isolation");
+        address = 32'h02000040; data = 0; strobes = 0; s2 = 1;
+        @(negedge clk);
+        if (pad_type !== 0 || dut.mem_rdata !== 32'h10a5)
+            $fatal(1, "FAILED joypad read with S2 pressed");
+        data = 1; strobes = 1; s2 = 0;
+        @(negedge clk);
+        if (pad_type !== 1) $fatal(1, "FAILED controller type write");
+        strobes = 0;
+        @(negedge clk);
+        if (dut.mem_rdata !== 32'h20a5) $fatal(1, "FAILED controller type read back");
+        data = 0; strobes = 2;
+        @(negedge clk);
+        if (pad_type !== 1) $fatal(1, "FAILED controller type byte lane guard");
+        valid = 0; strobes = 0; resetn = 0;
+        repeat (2) @(negedge clk);
+        resetn = 1;
+        if (pad_type !== 1) $fatal(1, "FAILED controller type kept across reset");
         $display("tb_nintendo_iosys PASSED");
         $finish;
     end

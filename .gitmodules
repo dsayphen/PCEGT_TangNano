@@ -1,0 +1,3 @@
+[submodule "rtl/sega8/smstang"]
+	path = rtl/sega8/smstang
+	url = https://github.com/nand2mario/smstang.git

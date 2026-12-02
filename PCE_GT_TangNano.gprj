@@ -30,6 +30,8 @@
         <File path="rtl/tang/rv_memory_probe.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/rv_stack_watch.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/snes_gamepad.v" type="file.verilog" enable="1"/>
+        <File path="rtl/tang/gt_gamepad.v" type="file.verilog" enable="1"/>
+        <File path="rtl/tang/dual_gamepad.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/tmds_encoder.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/uart_rx.v" type="file.verilog" enable="1"/>
         <File path="rtl/tang/video_scandoubler.v" type="file.verilog" enable="1"/>

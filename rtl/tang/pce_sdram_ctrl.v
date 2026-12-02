@@ -38,7 +38,10 @@ module pce_sdram_ctrl #(
     parameter FREQ = 43_200_000,
     // one auto refresh every 512 clocks = 11.9 us at 43.2 MHz
     // (the SDRAM needs 4096 refreshes per 64 ms, i.e. one per 15.6 us)
-    parameter REFRESH_INTERVAL = 512
+    parameter REFRESH_INTERVAL = 512,
+    // Level-handshake clients require the byte for *this* address, even on
+    // the first cycle of a new request. HuC6280 samples WAIT later.
+    parameter STRICT_ROM_READY = 0
 ) (
     input  wire        clk,          // 43.2 MHz system clock
     input  wire        clk_sdram,    // same clock, 180 degrees shifted
@@ -163,7 +166,7 @@ always @(*) begin
 end
 
 assign rom_do  = rom_do_r;
-assign rom_rdy = ~rom_pending;
+assign rom_rdy = ~rom_pending && (!STRICT_ROM_READY || rom_addr_r == rom_addr_eff);
 
 // ---------------------------------------------------------------------------
 // Loader write buffer
@@ -249,8 +252,11 @@ always @(posedge clk) begin
     end
 
     // The cache must never survive a ROM image change.
-    if (ld_active)
+    if (ld_active) begin
         cache_valid <= 1'b0;
+        if (STRICT_ROM_READY && !rom_pending)
+            rom_addr_r <= {23{1'b1}};
+    end
 
     // ---- ROM read request (same timing as the MiST top level) -----------
     if (rom_rd && !rom_pending && rom_addr_r != rom_addr_eff) begin

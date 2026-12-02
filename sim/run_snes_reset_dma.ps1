@@ -53,7 +53,7 @@ open(os.path.join(gen, 'prim_sim.v'), 'w', encoding='latin-1').write(
 
 # Empty modules with the real port lists for the top-level peripherals.
 stubs = {
-    'snes_video_640': 'rtl/tang/snes_video_640.sv', 'snes_gamepad': 'rtl/tang/snes_gamepad.v',
+    'snes_video_640': 'rtl/tang/snes_video_640.sv', 'dual_gamepad': 'rtl/tang/dual_gamepad.v',
     'controller_adapter': 'rtl/snestang/src/controller_adapter.sv', 'audio_tone': 'rtl/tang/audio_tone.v',
     'i2s_tx': 'rtl/tang/i2s_tx.v', 'iosys': 'rtl/tang/iosys/iosys.v',
 }
