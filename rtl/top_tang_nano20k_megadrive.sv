@@ -1,6 +1,8 @@
 // Experimental NTSC Mega Drive board profile with selectable HDMI/I2S audio.
 module top_tang_nano20k_megadrive (
     input wire sys_clk, s1, s2, uart_rx,
+    output wire huc_ser, huc_clk, huc_rclk, huc_ld,
+    input wire huc_qh,
     inout wire fpga_reconfig_n,
     output wire uart_tx,
     output wire [1:0] led,
@@ -18,6 +20,7 @@ module top_tang_nano20k_megadrive (
     output wire pa_en, hp_bck, hp_ws, hp_din, pad_clk, pad_latch,
     input wire pad_data
 );
+    hucard_park slot_idle(sys_clk, huc_ser, huc_clk, huc_rclk, huc_ld);
     wire mclk, clk_sdram, clk_z80, clk_pixel, clk_serial, locked, video_locked;
     megadrive_pll clocks (.*,.clkin(sys_clk));
     reg [15:0] reset_count = 16'hffff;

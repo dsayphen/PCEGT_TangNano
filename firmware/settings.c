@@ -23,6 +23,7 @@ int gbc_color = 0;
 int gb_palette = 0;
 int cheats_enabled = 0;
 int vdc_sprites_double = 0;
+int hucard_auto = 1;
 
 int video_is_gameboy(void) {
     return CORE_PROFILE_ID == CORE_PROFILE_NINTENDO8 &&
@@ -531,6 +532,7 @@ void system_config_load(void) {
     FIL file;
     char line[64];
 
+    hucard_auto = 1;    // also applies to files saved before this option existed
     if (f_open(&file, SYSTEM_CFG_FILE, FA_READ) != FR_OK) {
         vdc_options_apply();
         console_region_apply();
@@ -546,6 +548,8 @@ void system_config_load(void) {
             cheats_enabled = parse_u8(line + 9) ? 1 : 0;
         else if (starts_with(line, "sprites_double="))
             vdc_sprites_double = parse_u8(line + 15) ? 1 : 0;
+        else if (starts_with(line, "hucard_auto="))
+            hucard_auto = line[12] != '0';
         else if (starts_with(line, "console_region=")) {
             uint8_t value = parse_u8(line + 15);
             console_region = value <= CONSOLE_REGION_NTSC_JP ? value :
@@ -558,9 +562,13 @@ void system_config_load(void) {
     console_region_apply();
 }
 
-void system_config_save(void) {
+static int write_config_text(FIL *file, const char *text) {
+    UINT length = strlen(text), written;
+    return f_write(file, text, length, &written) == FR_OK && written == length;
+}
+
+int system_config_save(void) {
     FIL file;
-    UINT bw;
     static const char text[] =
         "# PCEngine / SuperGrafx System Settings\n"
         "# debug_uart : 0 = off, 1 = debug traces on the UART\n"
@@ -572,18 +580,15 @@ void system_config_save(void) {
     f_mkdir("/config");
 
     if (f_open(&file, SYSTEM_CFG_FILE, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
-        return;
+        return -1;
 
-    f_write(&file, text, sizeof(text) - 1, &bw);
-    f_write(&file, debug_uart ? "1\n" : "0\n", 2, &bw);
-    f_write(&file, "cheats=", 7, &bw);
-    f_write(&file, cheats_enabled ? "1\n" : "0\n", 2, &bw);
-    f_write(&file, "sprites_double=", 15, &bw);
-    f_write(&file, vdc_sprites_double ? "1\n" : "0\n", 2, &bw);
-    f_write(&file, "console_region=", 15, &bw);
     char region[4];
-    int region_len = u8_to_str(region, (uint8_t)console_region);
-    f_write(&file, region, region_len, &bw);
-    f_write(&file, "\n", 1, &bw);
-    f_close(&file);
+    u8_to_str(region, (uint8_t)console_region);
+    int saved = write_config_text(&file, text) &&
+                write_config_text(&file, debug_uart ? "1\n" : "0\n") &&
+                write_config_text(&file, cheats_enabled ? "cheats=1\n" : "cheats=0\n") &&
+                write_config_text(&file, vdc_sprites_double ? "sprites_double=1\n" : "sprites_double=0\n") &&
+                write_config_text(&file, "console_region=") && write_config_text(&file, region) &&
+                write_config_text(&file, hucard_auto ? "\nhucard_auto=1\n" : "\nhucard_auto=0\n");
+    return f_close(&file) == FR_OK && saved ? 0 : -1;
 }

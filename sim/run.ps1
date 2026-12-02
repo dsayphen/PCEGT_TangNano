@@ -236,6 +236,33 @@ if ($ghdl) {
     Write-Warning 'GHDL unavailable; skipping tb_vce_frame_timing.'
 }
 
+& $iverilog -g2012 -s tb_hucard_reader -o sim/tb_hucard_reader.vvp rtl/tang/hucard_reader.v sim/tb_hucard_reader.sv
+if ($LASTEXITCODE) { throw 'compiling HuCard slot test failed' }
+& $vvp sim/tb_hucard_reader.vvp
+if ($LASTEXITCODE) { throw 'HuCard slot test failed' }
+if ($CROSS) {
+    & $iverilog -g2012 -s tb_hucard_dma -o sim/tb_hucard_dma.vvp @iosysFiles `
+        rtl/tang/hucard_reader.v rtl/tang/hucard_park.v sim/tb_hucard_reader.sv sim/tb_hucard_dma.sv
+    if ($LASTEXITCODE) { throw 'compiling HuCard SDRAM test failed' }
+    & $vvp sim/tb_hucard_dma.vvp
+    if ($LASTEXITCODE) { throw 'HuCard SDRAM test failed' }
+    python tools/compile_hucard_db.py tools/hucard_fingerprints_8k.csv firmware/hucard_db.inc
+    if ($LASTEXITCODE) { throw 'compiling HuCard catalogue failed' }
+    Push-Location sim
+    try {
+        & "${CROSS}gcc" -Os -mabi=ilp32 -march=rv32i -ffreestanding -fno-builtin -ffunction-sections -fdata-sections `
+            '-Wl,--gc-sections,--build-id=none,-T,../firmware/baremetal.ld' -nostdlib -o hucard_boot_test.elf `
+            start.o hucard_boot_test.c ../firmware/util.c ../firmware/picorv32.c -lgcc
+        if ($LASTEXITCODE) { throw 'compiling HuCard boot test failed' }
+        & "${CROSS}objcopy" -O binary hucard_boot_test.elf hucard_boot_test.bin
+        if ($LASTEXITCODE) { throw 'converting HuCard boot test failed' }
+    } finally { Pop-Location }
+    python tools/bin2hex.py sim/hucard_boot_test.bin sim/hucard_boot_test.hex 131072
+    if ($LASTEXITCODE) { throw 'converting HuCard boot image failed' }
+    & $vvp sim/tb_core_autorun.vvp '+IMAGE=sim/hucard_boot_test.hex'
+    if ($LASTEXITCODE) { throw 'HuCard boot test failed' }
+}
+
 if ($fails.Count) {
     throw ("FAILED: " + ($fails -join ', '))
 }

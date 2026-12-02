@@ -25,10 +25,13 @@ __pycache__/
 *.vcd
 *.vvp
 firmware/firmware.bin
+firmware/hucard_db.inc
 sim/prog.bin
 sim/prog.hex
 sim/core_autorun_test.bin
 sim/core_autorun_test.hex
+sim/hucard_boot_test.bin
+sim/hucard_boot_test.hex
 sim/roms/*.pce
 sim/roms/*.sgx
 

@@ -16,5 +16,6 @@ int is_megadrive(const char *name);
 int validate_megadrive_rom(const char *fname, uint32_t size);
 int is_cue(const char *name);
 int load_rom(const char *fname, uint32_t size);
+void show_rom_progress(uint32_t loaded, uint32_t size);
 
 #endif

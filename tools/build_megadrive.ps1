@@ -29,7 +29,7 @@ foreach ($name in @('iosys','picorv32','font_rom','textdisp','simplespimaster','
 }
 foreach ($name in @('sdram.v','megadrive_probe.sv','megadrive_sdram.sv','megadrive_sdram_probe.sv',
     'megadrive_host_bridge.sv','megadrive_menu_probe.sv','megadrive_pll.v','megadrive_video.sv',
-    'snes_gamepad.v','dvi_tx.v','tmds_encoder.v','hdmi_audio_packetizer.sv',
+    'snes_gamepad.v','hucard_park.v','dvi_tx.v','tmds_encoder.v','hdmi_audio_packetizer.sv',
     'audio_sampler_48k.sv','i2s_tx.v','audio_tone.v')) {
     $sources += Join-Path $root "rtl\tang\$name"
 }

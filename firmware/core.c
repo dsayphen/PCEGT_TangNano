@@ -29,6 +29,7 @@ typedef struct {
 
 static uint8_t sector_buf[SECTOR_SIZE];
 static Autorun autorun;
+int core_boot_request;
 
 static uint32_t core_flash_slot(uint32_t profile) {
     switch (profile) {
@@ -231,13 +232,12 @@ static int save_autorun(uint32_t profile, const char *game) {
     UINT written;
     if (clear_autorun() != 0)
         return -1;
-    if (!game)
-        return 0;
     memset(&autorun, 0, sizeof(autorun));
     autorun.magic = AUTORUN_MAGIC;
     autorun.profile = profile;
     strcpy(autorun.directory, pwd);
-    strncpy(autorun.game, game, NAME_MAX - 1);
+    if (game)
+        strncpy(autorun.game, game, NAME_MAX - 1);
     autorun.crc = buffer_crc(&autorun, sizeof(autorun) - sizeof(autorun.crc));
     FRESULT result = f_mkdir("/config");
     if (result != FR_OK && result != FR_EXIST)
@@ -316,7 +316,13 @@ static void test_fpga_reload(void) {
                 delay(20);
                 continue;
             }
+            if (save_autorun(CORE_PROFILE_ID, NULL) != 0) {
+                message("Cannot save reload request", "Check SD card /config");
+                return;
+            }
             trigger_fpga_reload();
+            if (clear_autorun() != 0)
+                uart_print("Could not clear reload request\n");
             message("FPGA reload did not occur", gpio29 ? "Check GPIO29 / TP1 wiring" : "Check GPIO26 / TP1 wiring");
             return;
         }
@@ -483,7 +489,9 @@ void core_menu(void) {
 int core_autorun(void) {
     FIL file;
     UINT read;
-    if (f_open(&file, AUTORUN_PATH, FA_READ) != FR_OK)
+    FRESULT opened = f_open(&file, AUTORUN_PATH, FA_READ);
+    core_boot_request = opened != FR_NO_FILE && opened != FR_NO_PATH;
+    if (opened != FR_OK)
         return 0;
     FRESULT result = f_read(&file, &autorun, sizeof(autorun), &read);
     FSIZE_t size = f_size(&file);
@@ -496,13 +504,15 @@ int core_autorun(void) {
         size != sizeof(autorun) || autorun.magic != AUTORUN_MAGIC ||
         autorun.profile != CORE_PROFILE_ID ||
         autorun.directory[0] != '/' || autorun.directory[PWD_SIZE - 1] != 0 ||
-        autorun.game[0] == 0 || autorun.game[NAME_MAX - 1] != 0 ||
+        autorun.game[NAME_MAX - 1] != 0 ||
         strchr(autorun.game, '/') || strchr(autorun.game, '\\') ||
         autorun.crc != buffer_crc(&autorun, sizeof(autorun) - sizeof(autorun.crc)) ||
-        !core_supports_game(CORE_PROFILE_ID, autorun.game)) {
+        (autorun.game[0] && !core_supports_game(CORE_PROFILE_ID, autorun.game))) {
         message("Autorun cancelled", "Invalid request or wrong core");
         return 0;
     }
+    if (!autorun.game[0])  // explicit core switch with no game: open its browser
+        return 0;
     strcpy(pwd, autorun.directory);
     int loaded;
     if (is_cue(autorun.game)) {

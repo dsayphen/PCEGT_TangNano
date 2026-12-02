@@ -107,3 +107,15 @@ IO_LOC  "pad_latch" 28;
 IO_PORT "pad_latch" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 IO_LOC  "pad_data" 25;
 IO_PORT "pad_data" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// PC Engine GT slot. Pull-up distinguishes an unplugged ribbon from the 165.
+IO_LOC  "huc_ser" 73;
+IO_PORT "huc_ser" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "huc_clk" 74;
+IO_PORT "huc_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "huc_rclk" 77;
+IO_PORT "huc_rclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "huc_ld" 48;
+IO_PORT "huc_ld" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=4;
+IO_LOC  "huc_qh" 41;
+IO_PORT "huc_qh" IO_TYPE=LVCMOS33 PULL_MODE=UP;

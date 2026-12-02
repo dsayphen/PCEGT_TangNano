@@ -101,7 +101,7 @@ static void print_padded_decimal(uint32_t value, int width) {
     }
 }
 
-static void show_rom_progress(uint32_t loaded, uint32_t size) {
+void show_rom_progress(uint32_t loaded, uint32_t size) {
     uint32_t loaded_kb = (loaded + 1023) >> 10;
     uint32_t size_kb = (size + 1023) >> 10;
     int width = decimal_width(size_kb);

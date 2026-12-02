@@ -88,7 +88,7 @@ open(os.path.join(gen, 'snes_top_stubs.sv'), 'w').write('\n'.join(out))
 if ($LASTEXITCODE) { throw 'generating simulation sources failed' }
 
 $src = 'rtl/snestang/src'
-$files = @("$src/65C816/common.sv", 'sim/tb_snes_reset_dma.sv', 'rtl/top_tang_nano20k_snes.v',
+$files = @("$src/65C816/common.sv", 'sim/tb_snes_reset_dma.sv', 'rtl/top_tang_nano20k_snes.v', 'rtl/tang/hucard_park.v',
     "$src/sdram_nano.v", 'sim/sdram_model.v', "$src/main.v", "$src/SNES.v", 'sim/gen/cpu_sim.v',
     "$src/swram.v", "$src/CEGen.v", "$src/smc_parser.v", 'sim/snes_ppu_timing_stub.v',
     "$src/chip/DSP/dsp_data_ram.v", "$src/chip/DSP/DSP_LHRomMap.v", "$src/chip/DSP/OBC1.v",

@@ -87,7 +87,7 @@ int main(void) {
     check(buffer_crc("123456789", 9) == 0xcbf43926u, 1);
     prepare(CORE_PROFILE_SGX, "game.pce");
     check(core_autorun() == 1 && rom_loads == 1 && !present, 2);
-    check(core_autorun() == 0 && rom_loads == 1, 3);
+    check(core_autorun() == 0 && !core_boot_request && rom_loads == 1, 3);
     prepare(CORE_PROFILE_SGX, "game.sgx");
     check(core_autorun() == 1 && rom_loads == 1, 4);
     prepare(CORE_PROFILE_CD, "game.cue");
@@ -110,7 +110,7 @@ int main(void) {
     check(core_autorun() == 0 && present && !rom_loads, 11);
     prepare(CORE_PROFILE_SGX, "game.pce");
     load_failure = 1;
-    check(core_autorun() == 0 && !present && messages == 1, 12);
+    check(core_autorun() == 0 && core_boot_request && !present && messages == 1, 12);
     prepare(CORE_PROFILE_CD, "game.pce");
     check(core_autorun() == 0 && !present && !rom_loads, 13);
     prepare(CORE_PROFILE_SGX, "game.cue");
@@ -131,6 +131,8 @@ int main(void) {
     check(core_autorun() == 0 && !present && !rom_loads, 21);
     prepare(CORE_PROFILE_SNES, "game.txt");
     check(core_autorun() == 0 && !present && !rom_loads, 22);
+    prepare(CORE_PROFILE_SGX, "");
+    check(core_autorun() == 0 && core_boot_request && !present && !messages, 23);
     (*(volatile uint32_t *)0x03000000) = 0;
     for (;;) {}
 }

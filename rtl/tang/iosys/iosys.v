@@ -38,6 +38,7 @@
 //   0x0200_005C                  color palette (0=raw RGB, 1=composite)
 //   0x0200_0060                  core id (bits 15:0), VCE dot clock debug (bits 17:16), VDC0 width debug (bits 24:18), read only
 //   0x0200_00D4                  Nintendo only: NES palette [2:0], GBC correction [4:3], GB palette [6:5]
+//   0x0200_00F0..FC              HuCard reader: address, length, command/status, CRC32
 //
 // ROM description
 // ---------------
@@ -66,6 +67,7 @@ module iosys #(
     parameter [22:0] RV_BASE             = 23'h40_0000,
     parameter [31:0] ROM_MAX_SIZE        = 32'h0040_0000,
     parameter        ROM_CLEAR_ENABLE   = 1,
+    parameter        HUCARD_ENABLE      = 0,
     parameter        OSD_RAM_STYLE      = "distributed_ram",
     parameter        OSD_CHARACTER_BITS = 8,
     parameter [15:0] CORE_ID             = 16'd3,
@@ -112,6 +114,8 @@ module iosys #(
     output reg         sgx_mode,
     output reg         cd_mode,
     output reg         rom_pop,
+    output wire        huc_ser, huc_clk, huc_rclk, huc_ld,
+    input  wire        huc_qh,
 
     // ---- video scaler control ---------------------------------------------
     // 0 = 2x integer, 1 = stretch, 2 = bilinear stretch
@@ -522,7 +526,51 @@ localparam [22:0] VRAM_CLEAR_SPAN  = 23'h01_0000;
 // start of a new load
 wire rl_data_ready = (rl_cnt == 3'd0) && !rl_clearing;
 
+wire hc_sel = HUCARD_ENABLE && mem_valid && (mem_addr[31:4] == 28'h020000f);
+wire hc_crc_sel = hc_sel && mem_addr[3:2] == 3;
+wire hc_cmd_sel = hc_sel && mem_addr[3:2] == 2;
+wire hc_abort = hc_cmd_sel && mem_wstrb[0] && mem_wdata[7];
+wire hc_busy, hc_present, hc_ff, hc_valid;
+wire [7:0] hc_byte;
+wire [31:0] hc_crc;
+reg [4:0] hc_cmd;
+reg hc_start;
+wire hc_stream = HUCARD_ENABLE && hc_cmd[4];
+wire hc_ready = !hc_stream || (loading && rl_data_ready && !ld_busy && !ld_wr);
+// Configuration initializes this flag; a return-to-browser firmware reset
+// must not arm the physical card again and trap the user in an autorun loop.
+reg hc_cold = 1'b1;
+always @(posedge clk) if (system_reset) hc_cold <= 1'b0;
+
+generate if (HUCARD_ENABLE) begin : g_hucard
+    reg [19:0] address, length;
+    always @(posedge clk) begin
+        hc_start <= 0;
+        if (!resetn || hc_abort) begin
+            hc_cmd <= 0;
+        end else if (hc_sel && mem_wstrb[0] && !hc_busy) begin
+            case (mem_addr[3:2])
+                0: address <= mem_wdata[19:0];
+                1: length <= mem_wdata[19:0];
+                2: begin hc_cmd <= mem_wdata[4:0]; hc_start <= 1; end
+            endcase
+        end
+    end
+    hucard_reader reader (
+        .clk(clk), .resetn(resetn && !hc_abort), .start(hc_start),
+        .op(hc_cmd[1:0]), .reverse_bits(hc_cmd[2]), .crc_reset(hc_cmd[3]),
+        .addr(address), .length(length), .busy(hc_busy), .slot_present(hc_present),
+        .all_ff(hc_ff), .crc(hc_crc), .last_byte(), .data(hc_byte),
+        .valid(hc_valid), .ready(hc_ready),
+        .ser(huc_ser), .sclk(huc_clk), .rclk(huc_rclk), .ld(huc_ld), .qh(huc_qh)
+    );
+end else begin : g_no_hucard
+    assign {huc_ser,huc_clk,huc_rclk,huc_ld} = 4'b1001;
+    assign {hc_busy,hc_present,hc_ff,hc_valid,hc_byte,hc_crc} = 0;
+end endgenerate
+
 assign mem_ready = (ram_sel && rv_ready && !probe_valid) || textdisp_sel ||
+                   hc_sel ||
                    flash_ctrl_sel || flash_data_sel || reconfig_sel ||
                    (uart_div_sel && !diag_uart_owned) ||
                    rl_ctrl_sel || rl_size_sel || joy_sel || zoom_sel || scan_sel ||
@@ -545,6 +593,7 @@ assign mem_ready = (ram_sel && rv_ready && !probe_valid) || textdisp_sel ||
 
 assign mem_rdata = ram_sel      ? rv_rdata :
                    flash_ctrl_sel ? (flash_pio_status |
+                                     (HUCARD_ENABLE ? 32'h00001000 : 32'd0) |
                                      (RECONFIG_ENABLE ? 32'h00000200 : 32'd0) |
                                      (RECONFIG_INPUT_ONLY ? 32'h00000400 : 32'd0) |
                                      (RECONFIG_OUTPUT_TEST ? 32'h00000800 : 32'd0)) :
@@ -583,6 +632,8 @@ assign mem_rdata = ram_sel      ? rv_rdata :
                    rom_pop_sel  ? {5'b0, vce_wr_q, vid_px_q, rom_pop} :
                    brm_data_sel ? {24'b0, brm_host_q} :
                    cheat_ctrl_sel ? {31'b0, cheat_apply} :
+                   hc_cmd_sel ? {28'd0, hc_cold, hc_ff, hc_present, hc_busy | hc_start} :
+                   hc_crc_sel ? hc_crc :
                    (spi_byte_sel || spi_word_sel) ? spi_do :
                    32'h0000_0000;
 
@@ -870,7 +921,12 @@ always @(posedge clk) begin
     end else begin
 
     // ---- accept a word from the softcore ---------------------------------
-    if (rl_data_sel && (mem_wstrb != 4'b0) && rl_data_ready) begin
+    if (hc_stream && hc_valid && hc_ready) begin
+        ld_wr   <= (rl_addr < ROM_MAX_SIZE[22:0]);
+        ld_addr <= rl_addr;
+        ld_data <= hc_byte;
+        rl_addr <= rl_addr + 23'd1;
+    end else if (rl_data_sel && (mem_wstrb != 4'b0) && rl_data_ready) begin
         rl_buf <= mem_wdata;
         rl_cnt <= 3'd4;
     end
@@ -1003,6 +1059,13 @@ always @(posedge clk) begin
     // until the SDRAM controller has drained it before resetting the system.
     if (rl_reboot_pending && !rl_clearing && !ld_wr && ld_idle)
         system_reset <= 1'b1;
+
+    if (hc_abort) begin
+        loading <= 0;
+        image_valid <= 0;
+        rl_finishing <= 0;
+        rl_clearing <= 0;
+    end
 
     if (!resetn) begin
         ld_wr        <= 1'b0;

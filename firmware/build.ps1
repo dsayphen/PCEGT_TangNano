@@ -36,12 +36,15 @@ Write-Host "toolchain: $CROSS"
 
 $objs = @()
 
+& python ..\tools\compile_hucard_db.py ..\tools\hucard_fingerprints_8k.csv hucard_db.inc
+if ($LASTEXITCODE) { throw 'compiling HuCard fingerprints failed' }
+
 & "${CROSS}gcc" -x assembler-with-cpp -mabi=ilp32 -march=rv32i -c -o start.o start.S
 if ($LASTEXITCODE) { throw 'assembling start.S failed' }
 $objs += 'start.o'
 
 foreach ($src in @('firmware.c', 'browser.c', 'rom.c', 'cd.c', 'core.c', 'cheats.c', 'menu.c',
-                   'settings.c', 'saves.c', 'osd.c', 'util.c',
+                   'settings.c', 'saves.c', 'osd.c', 'util.c', 'hucard.c', 'hucard_image.c',
                    'picorv32.c', 'spi_sd.c',
                    'fatfs/diskio.c', 'fatfs/ff.c', 'fatfs/ffunicode.c')) {
     $obj = [System.IO.Path]::ChangeExtension($src, 'o')
